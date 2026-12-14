@@ -23,8 +23,16 @@ A candidate gets a UUID and a Unix timestamp in milliseconds. Sensor and GPS tim
 
 For the UI tests use an Android 15 emulator with a linear acceleration sensor. Run `./gradlew :mobile:connectedDebugAndroidTest` on a dedicated test device. The live test grants foreground location to the test app.
 
+## Photo privacy
+
+Use **Camera → Capture photo** with the device stationary. CameraX keeps the photo in memory. The app corrects rotation, then runs the bundled ML Kit face and Latin text detectors. OpenCV reduces each padded region to a 3 × 3 grid, applies Gaussian blur and expands it again. The text detector covers all recognized blocks. It can miss small, angled or unreadable plates and the face detector can miss faces.
+
+Inspect the processed image even when zero regions are found. Tap any missed detail to blur an extra area. Retake if unsure. A processing failure blocks approval. Only **Approve photo** creates the reviewed JPEG for future report integration. This build does not attach it to a bump, save it to disk or upload it. Leaving Camera discards it.
+
+Camera instrumentation tests need an emulated rear camera and grant camera permission on the test device. Tests cover synthetic capture, OCR, masking, failure handling and JPEG output. Real-world detector accuracy still requires field testing.
+
 ## Design and limitations
 
 The Compose UI observes ViewModel state. A callbackFlow registers and releases the motion listener. The detector uses acceleration magnitude, a 6 m/s² trigger, a reset below 2 m/s² and a 1.5 s cooldown. These provisional thresholds need road data and field validation. A candidate is not a confirmed pothole.
 
-Authentication, capture, redaction, inference, persistent reports and service integration are still pending. See [the service guide](service/README.md) for backend setup and endpoints.
+Authentication, inference, persistent reports and service integration are still pending. See [the service guide](service/README.md) for backend setup and endpoints.

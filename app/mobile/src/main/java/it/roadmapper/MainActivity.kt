@@ -49,7 +49,12 @@ private fun RoadApp(model: RoadModel = viewModel()) {
         Column(Modifier.padding(padding).fillMaxSize()) {
             Text("Road Mapper", Modifier.padding(20.dp),
                 style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            MotionScreen(model)
+            var camera by remember { mutableStateOf(false) }
+            TabRow(selectedTabIndex = if (camera) 1 else 0) {
+                Tab(!camera, { camera = false }, text = { Text("Motion") })
+                Tab(camera, { camera = true }, text = { Text("Camera") })
+            }
+            if (camera) CameraScreen() else MotionScreen(model)
         }
     }
 }

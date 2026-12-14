@@ -58,11 +58,11 @@ class Outbox(threading.Thread):
 
     MAX_DELAY_S = 60
 
-    def __init__(self, store, client, photo_dir, interval_s):
+    def __init__(self, store, client, photos, interval_s):
         super().__init__(name="outbox", daemon=True)
         self._store = store
         self._client = client
-        self._photo_dir = photo_dir
+        self._photos = photos
         self._interval_s = interval_s
 
     def run(self):
@@ -80,7 +80,7 @@ class Outbox(threading.Thread):
         """Send everything that is pending. Returns False if the cloud is unreachable."""
         while batch := self._store.pending_reports(limit=20):
             for report in batch:
-                photo = (self._photo_dir / report["photo"]).read_bytes() if report["photo"] else None
+                photo = self._photos.read(report["photo"]) if report["photo"] else None
                 try:
                     self._client.send_report(report, photo)
                     self._store.mark_synced(report["id"], "sent")

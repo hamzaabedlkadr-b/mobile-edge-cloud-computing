@@ -12,7 +12,8 @@ from .auth import Authenticator, EdgeIdentity, Unauthorized
 from .cloud import CloudClient, CloudUnavailable, Outbox
 from .config import LABELS, Config
 from .detector import InvalidImage, build_detector, load_image, to_clean_jpeg
-from .store import Report, SqliteStore
+from .photos import BucketPhotos, LocalPhotos
+from .store import Report, SqliteStore, StoreBusy
 
 MAX_RADIUS_M = 50_000
 
@@ -53,13 +54,24 @@ def parse_report(form, principal):
     )
 
 
+def build_storage(config):
+    """Returns the report store and the photo store."""
+    rules = (config.merge_radius_m, config.confirm_reporters)
+    if config.store == "firestore":
+        from google.cloud import firestore, storage
+
+        from .firestore_store import FirestoreStore
+
+        bucket = storage.Client().bucket(config.photo_bucket)
+        return FirestoreStore(firestore.Client(), *rules), BucketPhotos(bucket)
+    photos = LocalPhotos(config.data_dir / "photos")
+    return SqliteStore(config.data_dir / "hazards.db", *rules, outbox=bool(config.cloud_url)), photos
+
+
 def create_app(config=None, start_outbox=True):
     config = config or Config.from_env()
     if config.role == "edge" and config.cloud_url and config.auth_mode == "firebase" and not config.edge_key_file:
         raise ValueError("EDGE_KEY_FILE is required to send reports to the cloud")
-
-    photo_dir = config.data_dir / "photos"
-    photo_dir.mkdir(parents=True, exist_ok=True)
 
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = config.max_upload_bytes
@@ -68,16 +80,13 @@ def create_app(config=None, start_outbox=True):
     detector = build_detector(config)
     queue = AdmissionQueue(config.queue_capacity, config.workers)
     authenticator = Authenticator(config)
-    store = SqliteStore(
-        config.data_dir / "hazards.db", config.merge_radius_m, config.confirm_reporters,
-        outbox=bool(config.cloud_url),
-    )
+    store, photos = build_storage(config)
 
     cloud = None
     if config.cloud_url:
         identity = EdgeIdentity(config.edge_key_file, config.cloud_audience) if config.edge_key_file else None
         cloud = CloudClient(config.cloud_url, config.cloud_timeout_s, identity)
-        app.extensions["outbox"] = Outbox(store, cloud, photo_dir, config.sync_interval_s)
+        app.extensions["outbox"] = Outbox(store, cloud, photos, config.sync_interval_s)
         if start_outbox:
             app.extensions["outbox"].start()
 
@@ -132,13 +141,10 @@ def create_app(config=None, start_outbox=True):
         photo = None
         if data:
             photo = f"{report.id}.jpg"
-            path = photo_dir / photo
-            jpeg = to_clean_jpeg(load_image(data))
-            if not path.exists():
-                path.write_bytes(jpeg)
+            photos.save(photo, to_clean_jpeg(load_image(data)))
         hazard, created = store.add_report(report, photo)
         if photo and hazard["photo"] != photo:
-            path.unlink(missing_ok=True)
+            photos.delete(photo)
         return jsonify(hazard=hazard, created=created), 201 if created else 200
 
     @app.get("/v1/hazards")
@@ -161,6 +167,10 @@ def create_app(config=None, start_outbox=True):
     def cloud_unavailable(error):
         app.logger.warning("offload failed: %s", error)
         return jsonify(error="queue is full and the cloud is unavailable"), 503, {"Retry-After": "1"}
+
+    @app.errorhandler(StoreBusy)
+    def store_busy(error):
+        return jsonify(error=str(error)), 503, {"Retry-After": "1"}
 
     @app.errorhandler(TransportError)
     def keys_unavailable(error):

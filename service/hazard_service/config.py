@@ -9,7 +9,9 @@ LABELS = ("longitudinal_crack", "transverse_crack", "alligator_crack", "pothole"
 class Config:
     role: str = "edge"
     node_name: str = "edge"
+    store: str = "sqlite"
     data_dir: Path = Path("data")
+    photo_bucket: str | None = None
 
     detector: str = "onnx"
     model_path: Path = Path("models/detector.onnx")
@@ -40,6 +42,10 @@ class Config:
             raise ValueError("ROLE must be 'edge' or 'cloud'")
         if self.role == "cloud" and self.cloud_url:
             raise ValueError("CLOUD_URL is only valid when ROLE=edge")
+        if self.store not in ("sqlite", "firestore"):
+            raise ValueError("STORE must be 'sqlite' or 'firestore'")
+        if self.store == "firestore" and (self.role != "cloud" or not self.photo_bucket):
+            raise ValueError("STORE=firestore needs ROLE=cloud and PHOTO_BUCKET")
         if self.detector not in ("onnx", "stub"):
             raise ValueError("DETECTOR must be 'onnx' or 'stub'")
         if self.auth_mode not in ("firebase", "disabled"):
@@ -56,7 +62,9 @@ class Config:
         return cls(
             role=role,
             node_name=env.get("NODE_NAME", role),
+            store=env.get("STORE", "sqlite"),
             data_dir=Path(env.get("DATA_DIR", "data")),
+            photo_bucket=env.get("PHOTO_BUCKET"),
             detector=env.get("DETECTOR", "onnx"),
             model_path=Path(env.get("MODEL_PATH", "models/detector.onnx")),
             min_confidence=float(env.get("MIN_CONFIDENCE", "0.35")),

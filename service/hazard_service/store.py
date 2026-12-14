@@ -38,6 +38,10 @@ CREATE INDEX IF NOT EXISTS reports_sync ON reports (sync);
 """
 
 
+class StoreBusy(Exception):
+    pass
+
+
 @dataclass(frozen=True)
 class Report:
     id: str
@@ -48,6 +52,33 @@ class Report:
     peak_accel: float
     label: str
     confidence: float
+
+
+def new_hazard(report, now):
+    return {
+        "id": report.id, "lat": report.lat, "lon": report.lon, "geohash": geohash(report.lat, report.lon),
+        "label": report.label, "confidence": report.confidence, "reports": 0, "status": "pending",
+        "photo": None, "created_at": now, "updated_at": now,
+    }
+
+
+def nearest(hazards, report, radius_m):
+    near = [(distance_m(report.lat, report.lon, h["lat"], h["lon"]), h["id"], h) for h in hazards]
+    near = [item for item in near if item[0] <= radius_m]
+    return min(near, key=lambda item: item[:2])[2] if near else None
+
+
+def merge(hazard, report, photo, confirmed, now):
+    """The hazard after one more report: average position, highest confidence, first photo."""
+    n = hazard["reports"]
+    lat = (hazard["lat"] * n + report.lat) / (n + 1)
+    lon = (hazard["lon"] * n + report.lon) / (n + 1)
+    return {
+        **hazard, "lat": lat, "lon": lon, "geohash": geohash(lat, lon),
+        "confidence": max(hazard["confidence"], report.confidence), "reports": n + 1,
+        "status": "confirmed" if confirmed else hazard["status"],
+        "photo": hazard["photo"] or photo, "updated_at": now,
+    }
 
 
 class SqliteStore:
@@ -91,49 +122,30 @@ class SqliteStore:
             if known:
                 return self._hazard(db, known["hazard_id"]), False
 
-            hazard = self._nearest(db, report)
-            if hazard is None:
-                hazard_id = report.id
-                db.execute(
-                    "INSERT INTO hazards VALUES (?, ?, ?, ?, ?, ?, 0, 'pending', NULL, ?, ?)",
-                    (hazard_id, report.lat, report.lon, geohash(report.lat, report.lon),
-                     report.label, report.confidence, now, now),
-                )
-                hazard = self._hazard(db, hazard_id)
+            hazard = self._nearest(db, report) or new_hazard(report, now)
             # One photo per hazard is enough: later ones are not stored or uploaded.
             photo = photo if hazard["photo"] is None else None
+            rows = db.execute("SELECT DISTINCT reporter FROM reports WHERE hazard_id = ?", (hazard["id"],))
+            reporters = {row["reporter"] for row in rows} | {report.reporter}
+            hazard = merge(hazard, report, photo, len(reporters) >= self._confirm_reporters, now)
+            db.execute(
+                "INSERT OR REPLACE INTO hazards VALUES (:id, :lat, :lon, :geohash, :label, :confidence,"
+                " :reports, :status, :photo, :created_at, :updated_at)", hazard,
+            )
             db.execute(
                 "INSERT INTO reports VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (report.id, hazard["id"], report.reporter, report.lat, report.lon, report.timestamp,
                  report.peak_accel, report.label, report.confidence, photo, self._initial_sync),
             )
-            self._update_hazard(db, hazard, report, photo, now)
-            return self._hazard(db, hazard["id"]), True
+            return hazard, True
 
     def _nearest(self, db, report):
         south, north, west, east = bounding_box(report.lat, report.lon, self._merge_radius_m)
         rows = db.execute(
             "SELECT * FROM hazards WHERE label = ? AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?",
             (report.label, south, north, west, east),
-        ).fetchall()
-        near = [(distance_m(report.lat, report.lon, r["lat"], r["lon"]), r["id"]) for r in rows]
-        near = [item for item in near if item[0] <= self._merge_radius_m]
-        return self._hazard(db, min(near)[1]) if near else None
-
-    def _update_hazard(self, db, hazard, report, photo, now):
-        n = hazard["reports"]
-        lat = (hazard["lat"] * n + report.lat) / (n + 1)
-        lon = (hazard["lon"] * n + report.lon) / (n + 1)
-        reporters = db.execute(
-            "SELECT COUNT(DISTINCT reporter) FROM reports WHERE hazard_id = ?", (hazard["id"],)
-        ).fetchone()[0]
-        status = "confirmed" if reporters >= self._confirm_reporters else hazard["status"]
-        db.execute(
-            "UPDATE hazards SET lat = ?, lon = ?, geohash = ?, confidence = ?, reports = ?,"
-            " status = ?, photo = COALESCE(photo, ?), updated_at = ? WHERE id = ?",
-            (lat, lon, geohash(lat, lon), max(hazard["confidence"], report.confidence), n + 1,
-             status, photo, now, hazard["id"]),
         )
+        return nearest([dict(r) for r in rows], report, self._merge_radius_m)
 
     @staticmethod
     def _hazard(db, hazard_id):

@@ -5,7 +5,8 @@ container image runs in two roles:
 
 - **edge**: a PC near the phones. When its queue is full it offloads inference to the
   cloud. Reports are stored locally and sent to the cloud when it is reachable.
-- **cloud**: the same service on Cloud Run.
+- **cloud**: the same service on Cloud Run, with Firestore for the hazards and Cloud Storage
+  for the photos.
 
 ## Run it locally
 
@@ -13,6 +14,10 @@ container image runs in two roles:
 python3.12 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest
+
+# The Firestore tests are skipped unless its emulator is running.
+npx firebase-tools emulators:exec --only firestore --project demo-hazards \
+  ".venv/bin/python -m pytest"
 
 # Edge node with a fixed answer instead of a model, and no login. Development only.
 AUTH_MODE=disabled DETECTOR=stub .venv/bin/gunicorn --workers 1 --threads 32 \
@@ -97,4 +102,6 @@ Role, model, queue length and number of reports waiting to be sent. It is not ca
 | `CLOUD_AUDIENCE` | `CLOUD_URL` | audience of the edge identity token |
 | `MERGE_RADIUS_M` | `15` | distance within which reports are merged |
 | `CONFIRM_REPORTERS` | `2` | different users needed to confirm a hazard |
-| `DATA_DIR` | `data` | database and photos |
+| `STORE` | `sqlite` | `firestore` on Cloud Run, whose disk is temporary |
+| `DATA_DIR` | `data` | database and photos, with `sqlite` |
+| `PHOTO_BUCKET` | none | Cloud Storage bucket, required with `firestore` |

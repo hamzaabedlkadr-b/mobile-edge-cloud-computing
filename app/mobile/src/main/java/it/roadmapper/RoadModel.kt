@@ -1,0 +1,85 @@
+package it.roadmapper
+
+import android.app.Application
+import android.os.SystemClock
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import kotlin.math.sqrt
+
+data class Trace(val samples: List<Float> = emptyList(), val count: Int = 0, val source: String = "Idle",
+    val gps: String = "GPS inactive", val last: Candidate? = null)
+
+private fun SensorManager.motion(sensor: Sensor) = callbackFlow {
+    val listener = object : SensorEventListener {
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        override fun onSensorChanged(event: SensorEvent) {
+            val (x, y, z) = event.values
+            trySend(event.timestamp / 1_000_000 to sqrt(x*x + y*y + z*z))
+        }
+    }
+    if (!registerListener(listener, sensor, 50_000)) close()
+    awaitClose { unregisterListener(listener) }
+}
+
+class RoadModel(app: Application) : AndroidViewModel(app) {
+    private val sensors = app.getSystemService(SensorManager::class.java)
+    private val traceState = MutableStateFlow(Trace())
+    val trace = traceState.asStateFlow()
+    private val appContext = app
+    private var job: Job? = null
+
+    fun stop() {
+        job?.cancel()
+        job = null
+        traceState.update { it.copy(source = "Stopped", gps = "GPS inactive") }
+    }
+
+    fun start(replay: Boolean) {
+        stop()
+        val sensor = sensors.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+        if (!replay && sensor == null) {
+            traceState.value = Trace(source = "Sensor unavailable. Try replay.")
+            return
+        }
+        val stream = if (replay) flow {
+            replaySamples().forEach { sample ->
+                emit(sample)
+                delay(50)
+            }
+        } else sensors.motion(requireNotNull(sensor))
+        traceState.value = Trace(source = if (replay) "Replay" else "Live")
+        job = viewModelScope.launch {
+            val trip = Trip(replay)
+            var gps = if (replay) Gps("Simulated GPS", replayFix) else Gps("Waiting for GPS")
+            val updates = if (replay) null else launch {
+                appContext.gpsUpdates().collect { gps = it }
+            }
+            val start = System.currentTimeMillis() - if (replay) 0L else SystemClock.elapsedRealtime()
+            stream.collect { (ms, value) ->
+                val candidate = trip.sample(ms, start + ms, value, gps.fix)
+                val location = when {
+                    gps.fix == null || replay -> gps.status
+                    gps.fix?.usableAt(ms) == true -> "GPS ready · ±${gps.fix?.accuracyM?.toInt()} m"
+                    else -> "Waiting for a fresh GPS fix within 15 m"
+                }
+                traceState.update {
+                    it.copy(samples = (it.samples + value).takeLast(80),
+                        count = it.count + if (candidate == null) 0 else 1,
+                        gps = location, last = candidate ?: it.last)
+                }
+            }
+            updates?.cancel()
+            traceState.update { it.copy(source = if (replay) "Replay complete" else "Sensor unavailable",
+                gps = if (replay) "Simulated GPS" else "GPS inactive") }
+        }
+    }
+}

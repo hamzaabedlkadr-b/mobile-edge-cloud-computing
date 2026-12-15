@@ -21,7 +21,9 @@ internal class ServiceError(val code: Int) : IOException("HTTP $code")
 
 /** Development fixture. No Firebase credentials or live locations go over this connection. */
 internal object LocalEdge {
-    const val BASE = "http://10.0.2.2:8080"
+    val BASE = if (android.os.Build.FINGERPRINT.contains("generic") ||
+        android.os.Build.MODEL.contains("sdk_gphone") || android.os.Build.HARDWARE in setOf("ranchu", "goldfish"))
+        "http://10.0.2.2:8080" else "http://127.0.0.1:8080"
 
     private suspend fun call(
         path: String, photo: ReviewedPhoto? = null, fields: Map<String, String> = emptyMap()

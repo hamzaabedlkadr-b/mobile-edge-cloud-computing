@@ -106,14 +106,15 @@ internal fun CameraScreen(event: Candidate?) {
             }
             !granted -> {
                 Text("Road photo", style = MaterialTheme.typography.titleLarge)
-                Text("Camera access is needed for capture. Photos stay in memory until you choose to send one.")
+                ReportSummary()
+                Text("Camera access is needed for capture. Only approved photos can be queued or sent.")
                 Button(onClick = { request.launch(permission) }) { Text("Allow camera") }
             }
             photo != null -> {
                 Text("Photo approved", style = MaterialTheme.typography.titleLarge)
                 Text("JPEG · ${photo.sizeBytes / 1024} KiB")
                 PhotoActions(photo, event)
-                OutlinedButton(onClick = { approved = null }) { Text("Discard and retake") }
+                OutlinedButton(onClick = { approved = null }) { Text("Take another photo") }
             }
             preview != null -> {
                 Text("Privacy review", style = MaterialTheme.typography.titleLarge)
@@ -160,6 +161,7 @@ internal fun CameraScreen(event: Candidate?) {
                     }
                 }
                 Text("Road photo", style = MaterialTheme.typography.titleLarge)
+                ReportSummary()
                 AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().height(340.dp))
                 Button(onClick = {
                     camera.targetRotation = view.display?.rotation ?: Surface.ROTATION_0

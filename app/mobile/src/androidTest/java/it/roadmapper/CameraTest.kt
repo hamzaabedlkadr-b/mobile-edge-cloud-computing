@@ -33,7 +33,7 @@ class CameraTest {
         ui.waitUntil(10000) {
             ui.onAllNodesWithText("Photo approved").fetchSemanticsNodes().isNotEmpty()
         }
-        ui.onNodeWithText("Discard and retake").performClick()
+        ui.onNodeWithText("Take another photo").performClick()
         ui.onNodeWithText("Capture photo").assertExists()
     }
 }

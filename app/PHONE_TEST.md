@@ -1,0 +1,32 @@
+# Road Mapper on a physical Android phone
+
+Use Android 8.0 or newer, a USB data cable and a test image with no personal details. Keep the device stationary during camera tests. This debug demo uses a fixed detector and a simulated position. No Google account or Firebase setup is needed.
+
+## Prepare the connection
+
+1. Start the local service on the Mac as described in the [README](../README.md#local-edge-demonstration). Keep it bound to 127.0.0.1. Use a fresh data directory.
+2. On the test phone, enable USB debugging in Developer options and connect it. Accept the debugging prompt only for the trusted Mac. Leave a normal network connected initially. The app uses WorkManager's connected-network constraint even with a USB tunnel.
+3. With the Android SDK platform tools on PATH, run the commands below from the repository root. Set ANDROID_SERIAL to the test phone listed by adb. Use an existing debug APK or build it with the Gradle wrapper.
+
+```sh
+adb devices -l
+export ANDROID_SERIAL="replace-with-phone-serial"
+adb reverse tcp:8080 tcp:8080
+adb install -r app/mobile/build/outputs/apk/debug/mobile-debug.apk
+```
+
+The phone should show 127.0.0.1:8080 after approving a test photo. The emulator uses 10.0.2.2:8080. Reconnect the tunnel after unplugging USB.
+
+## Record the results
+
+| Check | Expected observation |
+|---|---|
+| Motion → Live sensor | Decline precise location to test motion alone. Then grant it and check GPS outdoors. No live location is submitted. |
+| Motion → Replay bump | One simulated candidate with coordinates after four seconds. |
+| Camera → Capture photo | Check orientation, blur on printed test text, tap an extra mask, then approve. |
+| Send photo for test inference | The local stub returns pothole with 90% confidence. Record inference and total time separately. |
+| Offline save | Run a new replay. Disable Wi-Fi and mobile data on the test device. Capture and approve another test image, then queue it without requesting inference first. Expect one queued report. |
+| Restart | Close the app and reopen it while still offline. Camera should still show the queued count. Do not clear storage or uninstall. |
+| Reconnect | Restore the previous connection and keep USB attached. Allow time for scheduling. Expect one more sent report and no waiting copies of that event. Tap Check nearby hazards. A merged hazard can include multiple reports. |
+
+Record phone model, Android version, network, GPS accuracy, timing and any permission or camera errors. Keep simulated results separate from real recognition measurements. After testing, remove the tunnel with `adb reverse --remove tcp:8080`, stop the test service, and restore the phone's previous debugging setting.

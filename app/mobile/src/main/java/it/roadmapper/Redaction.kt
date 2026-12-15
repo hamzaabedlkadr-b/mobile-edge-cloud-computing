@@ -72,6 +72,15 @@ internal suspend fun processRegions(
 
 /** Only an explicitly approved preview can produce a JPEG for the future report client. */
 internal class ReviewedPhoto private constructor(private val bytes: ByteArray) {
+    companion object {
+        /** Rehydrate only the approved JPEG stored by the private report queue. */
+        internal fun restore(jpeg: ByteArray): ReviewedPhoto {
+            require(jpeg.size in 4..8 * 1024 * 1024)
+            require(jpeg[0] == 0xff.toByte() && jpeg[1] == 0xd8.toByte())
+            require(jpeg[jpeg.lastIndex - 1] == 0xff.toByte() && jpeg.last() == 0xd9.toByte())
+            return ReviewedPhoto(jpeg.copyOf())
+        }
+    }
     fun jpeg(): ByteArray = bytes.copyOf()
     val sizeBytes get() = bytes.size
 

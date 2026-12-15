@@ -1,4 +1,5 @@
 plugins {
+    id("com.google.devtools.ksp") version "2.0.21-1.0.28"
     id("com.google.gms.google-services") version "4.4.2" apply false
     id("com.android.application")
     kotlin("android")
@@ -25,6 +26,10 @@ android {
 }
 kotlin { jvmToolchain(17) }
 dependencies {
+    debugImplementation("androidx.room:room-runtime:2.7.2")
+    debugImplementation("androidx.room:room-ktx:2.7.2")
+    add("kspDebug", "androidx.room:room-compiler:2.7.2")
+    debugImplementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation("androidx.camera:camera-camera2:1.4.2")
     implementation("androidx.camera:camera-lifecycle:1.4.2")
     implementation("androidx.camera:camera-view:1.4.2")
@@ -45,3 +50,5 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.navigation:navigation-compose:2.8.5")
 }
+
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }

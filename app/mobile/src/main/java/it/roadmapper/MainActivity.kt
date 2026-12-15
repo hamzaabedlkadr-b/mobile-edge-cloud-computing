@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun RoadApp(model: RoadModel = viewModel()) {
     val nav = rememberNavController()
+    RecoverReports()
     val current by nav.currentBackStackEntryAsState()
     val tabs = listOf("routing", "motion", "camera", "account")
     Scaffold { padding ->

@@ -35,13 +35,13 @@ For the UI tests use an Android 15 emulator with a linear acceleration sensor. R
 
 Use **Camera → Capture photo** with the device stationary. CameraX keeps the photo in memory. The app corrects rotation, then runs the bundled ML Kit face and Latin text detectors. OpenCV reduces each padded region to a 3 × 3 grid, applies Gaussian blur and expands it again. The text detector covers all recognized blocks. It can miss small, angled or unreadable plates and the face detector can miss faces.
 
-Inspect the processed image even when zero regions are found. Tap any missed detail to blur an extra area. Retake if unsure. A processing failure blocks approval. Only **Approve photo** creates the reviewed JPEG. Sending it requires a separate action. Leaving Camera discards the in-memory copy.
+Inspect the processed image even when zero regions are found. Tap any missed detail to blur an extra area. Retake if unsure. A processing failure blocks approval. Only **Approve photo** creates the reviewed JPEG. Sending it requires a separate action. Leaving Camera discards the preview. It does not cancel a queued report.
 
 Camera instrumentation tests need an emulated rear camera and grant camera permission on the test device. Tests cover synthetic capture, OCR, masking, failure handling and JPEG output. Real-world detector accuracy still requires field testing.
 
 ## Local edge demonstration
 
-Use a dedicated emulator with a synthetic camera and test images only. Follow the [service setup](service/README.md) to create the Python environment. Run this from the repository root in one terminal.
+Use test images only. For a physical Android device see [the USB checklist](app/PHONE_TEST.md). Follow the [service setup](service/README.md) to create the Python environment. Run this from the repository root in one terminal.
 
 ```sh
 cd service
@@ -51,9 +51,15 @@ DATA_DIR="$(mktemp -d)" AUTH_MODE=disabled DETECTOR=stub .venv/bin/gunicorn --wo
 1. Install the debug app and run **Motion → Replay bump**. Wait for one simulated event.
 2. Open **Camera**, capture a test image, check the masks and approve it.
 3. Tap **Send photo for test inference**. The client checks GET /health for the stub and posts the reviewed JPEG to /v1/infer. The result shows the executing node, fixed label and measured timing. The stub always returns pothole with 90% confidence.
-4. Tap **Save replay report locally** to store the JPEG and synthetic event in the service. POST /v1/reports reuses the event UUID on retries. GET /v1/hazards checks that the saved hazard is visible within 1 km. Replay again for a new report.
+4. Tap **Queue replay for automatic sync**. Step 3 is optional. This works even if the device has no network connection. When connected, WorkManager checks the stub, runs inference and posts the approved photo and simulated event. After delivery, **Check nearby hazards** queries the service within 1 km. Replay again for a new report.
 
-Only debug builds allow HTTP to the emulator host at 10.0.2.2. The test client never attaches Firebase credentials or live GPS coordinates. Release builds omit this client. The service stores reports and photos in its data directory beyond the lifetime of the app screen. The routing simulator is separate from this demonstration.
+### Offline delivery
+
+The debug client uses Room to save one event per UUID together with the reviewed JPEG in 256 KiB chunks in a single transaction. WorkManager receives only the ID. A launch check reschedules pending rows. An acknowledgement removes the local photo and retains a receipt. A retry uses the original UUID, so a lost acknowledgement cannot increment the server count twice. This provides one stored report per ID even if the network request repeats.
+
+Connection failures, HTTP 408, 429 and server errors trigger retries with exponential backoff. Other errors leave a failed row and its photo available for deletion. A sent report can still have pending hazard status until a second user confirms it. See **Camera** for counts.
+
+Only debug builds allow HTTP to the emulator host at 10.0.2.2 or loopback at 127.0.0.1 for USB testing. This demo accepts only replay coordinates. It never sends Firebase credentials or live locations. Release builds omit the queue and local service client. The service keeps submitted reports and photos in its own data directory. The offloading simulator is separate from this demonstration.
 
 Run the opt-in Android integration test from **app/** with the service running.
 
@@ -67,4 +73,4 @@ The Kotlin core estimates upload time in milliseconds as 8 × bytes / (1000 × M
 
 The Compose UI observes ViewModel state. A callbackFlow registers and releases the motion listener. The detector uses acceleration magnitude, a 6 m/s² trigger, a reset below 2 m/s² and a 1.5 s cooldown. These provisional thresholds need road data and field validation. A candidate is not a confirmed pothole.
 
-Live authentication verification, trained inference, offline phone storage and deployed services are still pending. See [the service guide](service/README.md) for backend setup and endpoints.
+Live authentication verification, trained inference, live report delivery and deployed services are still pending. See [the service guide](service/README.md) for backend setup and endpoints.

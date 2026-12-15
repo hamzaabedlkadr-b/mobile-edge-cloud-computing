@@ -58,7 +58,7 @@ private suspend fun ImageCapture.frame(executor: Executor): Bitmap =
     }
 
 @Composable
-internal fun CameraScreen() {
+internal fun CameraScreen(event: Candidate?) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -106,13 +106,13 @@ internal fun CameraScreen() {
             }
             !granted -> {
                 Text("Road photo", style = MaterialTheme.typography.titleLarge)
-                Text("Camera access is needed for capture. Photos stay in memory on this device.")
+                Text("Camera access is needed for capture. Photos stay in memory until you choose to send one.")
                 Button(onClick = { request.launch(permission) }) { Text("Allow camera") }
             }
             photo != null -> {
                 Text("Photo approved", style = MaterialTheme.typography.titleLarge)
-                Text("JPEG · ${photo.sizeBytes / 1024} KiB · Local only")
-                Text("Leaving this screen discards the photo. Nothing has been uploaded.")
+                Text("JPEG · ${photo.sizeBytes / 1024} KiB")
+                PhotoActions(photo, event)
                 OutlinedButton(onClick = { approved = null }) { Text("Discard and retake") }
             }
             preview != null -> {

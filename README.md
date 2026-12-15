@@ -1,6 +1,6 @@
 # Road Mapper
 
-Android client and edge service for investigating road hazards. The first client milestone is an offline experiment. The motion experiment requires no account or backend.
+Android client and edge service for investigating road hazards. The motion and offloading experiments require no account or backend.
 
 ## Run the Android client
 
@@ -15,9 +15,17 @@ cd app
 
 The APK is at `app/mobile/build/outputs/apk/debug/mobile-debug.apk` relative to the repository root.
 
+## Try the screens
+
+1. **Offloading** starts with a 100 kB image and a 150 ms deadline. Expect 200 ms on the phone, 110 ms on the edge and 115 ms in the cloud. Increase the deadline to 200 ms to keep processing local. At a 150 ms deadline, increase the size to 150 kB to favor cloud. Select a tier manually to compare, or simulate a network failure.
+2. **Motion** → **Replay bump** produces a four-second synthetic signal. The rebound should leave the count at one. **Live sensor** starts a fresh session using Android linear acceleration where available. Switching screens or leaving the app stops collection.
+
+3. **Camera** captures and reviews a photo locally.
+4. **Account** supports Firebase email/password sign-in and sign-out. For a connected build, register the Android app as `it.roadmapper`, enable Email/Password, provision a test user and put the matching private configuration at `app/mobile/google-services.json`. Rebuild after adding or removing it. Missing configuration leaves sign-in disabled. Never commit credentials.
+
 ## Location and motion
 
-Select **Replay bump** to see a synthetic impact at 41.89020, 12.49220 after 1.8 seconds. Replay does not request GPS. **Live sensor** requests foreground location on demand. Declining precise access leaves motion detection available without coordinates. The display retains only the latest candidate and count for the session. No reports are persisted or sent.
+Select **Replay bump** to see a synthetic impact at 41.89020, 12.49220 after 1.8 seconds. Replay does not request GPS. **Live sensor** requests foreground location on demand. Declining precise access leaves motion detection available without coordinates. The display retains only the latest candidate and count for the session. Motion alone never sends reports.
 
 A candidate gets a UUID and a Unix timestamp in milliseconds. Sensor and GPS timestamps use the same elapsed clock. A fix must precede or coincide with detection, be at most three seconds old and have reported accuracy within 15 m. These are provisional filters. A late fix never changes an earlier candidate. The acceleration is the trigger magnitude, not a measured peak over the full event.
 
@@ -27,12 +35,36 @@ For the UI tests use an Android 15 emulator with a linear acceleration sensor. R
 
 Use **Camera → Capture photo** with the device stationary. CameraX keeps the photo in memory. The app corrects rotation, then runs the bundled ML Kit face and Latin text detectors. OpenCV reduces each padded region to a 3 × 3 grid, applies Gaussian blur and expands it again. The text detector covers all recognized blocks. It can miss small, angled or unreadable plates and the face detector can miss faces.
 
-Inspect the processed image even when zero regions are found. Tap any missed detail to blur an extra area. Retake if unsure. A processing failure blocks approval. Only **Approve photo** creates the reviewed JPEG for future report integration. This build does not attach it to a bump, save it to disk or upload it. Leaving Camera discards it.
+Inspect the processed image even when zero regions are found. Tap any missed detail to blur an extra area. Retake if unsure. A processing failure blocks approval. Only **Approve photo** creates the reviewed JPEG. Sending it requires a separate action. Leaving Camera discards the in-memory copy.
 
 Camera instrumentation tests need an emulated rear camera and grant camera permission on the test device. Tests cover synthetic capture, OCR, masking, failure handling and JPEG output. Real-world detector accuracy still requires field testing.
 
+## Local edge demonstration
+
+Use a dedicated emulator with a synthetic camera and test images only. Follow the [service setup](service/README.md) to create the Python environment. Run this from the repository root in one terminal.
+
+```sh
+cd service
+DATA_DIR="$(mktemp -d)" AUTH_MODE=disabled DETECTOR=stub .venv/bin/gunicorn --workers 1 --threads 4 --bind 127.0.0.1:8080 "hazard_service:create_app()"
+```
+
+1. Install the debug app and run **Motion → Replay bump**. Wait for one simulated event.
+2. Open **Camera**, capture a test image, check the masks and approve it.
+3. Tap **Send photo for test inference**. The client checks GET /health for the stub and posts the reviewed JPEG to /v1/infer. The result shows the executing node, fixed label and measured timing. The stub always returns pothole with 90% confidence.
+4. Tap **Save replay report locally** to store the JPEG and synthetic event in the service. POST /v1/reports reuses the event UUID on retries. GET /v1/hazards checks that the saved hazard is visible within 1 km. Replay again for a new report.
+
+Only debug builds allow HTTP to the emulator host at 10.0.2.2. The test client never attaches Firebase credentials or live GPS coordinates. Release builds omit this client. The service stores reports and photos in its data directory beyond the lifetime of the app screen. The routing simulator is separate from this demonstration.
+
+Run the opt-in Android integration test from **app/** with the service running.
+
+```sh
+./gradlew -Pandroid.testInstrumentationRunnerArguments.localEdge=true :mobile:connectedDebugAndroidTest
+```
+
 ## Design and limitations
+
+The Kotlin core estimates upload time in milliseconds as 8 × bytes / (1000 × Mbps), then adds RTT and compute time. Auto mode avoids uploading when the phone can meet the deadline. Otherwise it chooses the fastest estimate and flags missed deadlines. Offline and simulated 503 responses use the phone. These are illustrative estimates, not measured inference results.
 
 The Compose UI observes ViewModel state. A callbackFlow registers and releases the motion listener. The detector uses acceleration magnitude, a 6 m/s² trigger, a reset below 2 m/s² and a 1.5 s cooldown. These provisional thresholds need road data and field validation. A candidate is not a confirmed pothole.
 
-Authentication, inference, persistent reports and service integration are still pending. See [the service guide](service/README.md) for backend setup and endpoints.
+Live authentication verification, trained inference, offline phone storage and deployed services are still pending. See [the service guide](service/README.md) for backend setup and endpoints.

@@ -11,6 +11,7 @@ class MotionScreenTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
     @Test fun replayOneLocatedBump() {
+        ui.onNodeWithText("Motion").performClick()
         ui.onNodeWithText("Replay bump").performScrollTo().performClick()
         ui.waitUntil(10000) {
             ui.onAllNodesWithText("REPLAY COMPLETE").fetchSemanticsNodes().isNotEmpty()
@@ -21,10 +22,11 @@ class MotionScreenTest {
     }
 
     @Test fun leavingScreenStopsReplay() {
+        ui.onNodeWithText("Motion").performClick()
         ui.onNodeWithText("Replay bump").performScrollTo().performClick()
         ui.onNodeWithText("REPLAY").assertExists()
-        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
-        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        ui.onNodeWithText("Offloading").performClick()
+        ui.onNodeWithText("Motion").performClick()
         ui.onNodeWithText("STOPPED").assertExists()
         ui.onNodeWithText("GPS inactive").assertExists()
     }
@@ -36,6 +38,7 @@ class LiveMotionTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
     @Test fun liveSensorStops() {
+        ui.onNodeWithText("Motion").performClick()
         ui.onNodeWithText("Live sensor").performScrollTo().performClick()
         ui.waitUntil(5000) {
             ui.onAllNodesWithText("GPS ready", substring = true).fetchSemanticsNodes().isNotEmpty() || ui.onAllNodesWithText("Waiting for GPS").fetchSemanticsNodes().isNotEmpty()

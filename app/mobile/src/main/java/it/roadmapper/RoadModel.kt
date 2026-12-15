@@ -15,6 +15,23 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
+enum class Network { Online, Offline, Busy }
+
+data class Scenario(
+    val sizeKb: Int = 100,
+    val deadline: Int = 150,
+    val forced: Tier? = null,
+    val network: Network = Network.Online
+) {
+    fun decision(): Decision {
+        val connected = network != Network.Offline
+        return chooseTier(sizeKb * 1000, deadline, 200.0,
+            Remote(10.0, 10.0, 20.0).takeIf { connected },
+            Remote(20.0, 60.0, 15.0).takeIf { connected },
+            forced, if (network == Network.Busy && forced != Tier.Phone) 503 else null)
+    }
+}
+
 data class Trace(val samples: List<Float> = emptyList(), val count: Int = 0, val source: String = "Idle",
     val gps: String = "GPS inactive", val last: Candidate? = null)
 
@@ -32,6 +49,10 @@ private fun SensorManager.motion(sensor: Sensor) = callbackFlow {
 
 class RoadModel(app: Application) : AndroidViewModel(app) {
     private val sensors = app.getSystemService(SensorManager::class.java)
+    private val scenarioState = MutableStateFlow(Scenario())
+    val scenario = scenarioState.asStateFlow()
+    fun configure(value: Scenario) { scenarioState.value = value }
+
     private val traceState = MutableStateFlow(Trace())
     val trace = traceState.asStateFlow()
     private val appContext = app

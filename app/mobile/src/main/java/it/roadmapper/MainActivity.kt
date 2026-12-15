@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -24,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.*
+import kotlin.math.roundToInt
 
 private val Ink = Color(0xFF112E34)
 private val Green = Color(0xFF006B5F)
@@ -45,16 +48,40 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun RoadApp(model: RoadModel = viewModel()) {
+    val nav = rememberNavController()
+    val current by nav.currentBackStackEntryAsState()
+    val tabs = listOf("routing", "motion", "camera", "account")
     Scaffold { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            Text("Road Mapper", Modifier.padding(20.dp),
-                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            var camera by remember { mutableStateOf(false) }
-            TabRow(selectedTabIndex = if (camera) 1 else 0) {
-                Tab(!camera, { camera = false }, text = { Text("Motion") })
-                Tab(camera, { camera = true }, text = { Text("Camera") })
+            Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Road Mapper", style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("LOCAL DEMO", color = Green, style = MaterialTheme.typography.labelMedium)
             }
-            if (camera) CameraScreen() else MotionScreen(model)
+            ScrollableTabRow(edgePadding = 0.dp, selectedTabIndex = tabs.indexOf(current?.destination?.route).coerceAtLeast(0)) {
+                tabs.forEach { route ->
+                    Tab(selected = current?.destination?.route == route,
+                        onClick = {
+                            nav.navigate(route) {
+                                popUpTo("routing")
+                                launchSingleTop = true
+                            }
+                        },
+                        text = { Text(if (route == "routing") "Offloading" else route.replaceFirstChar { it.uppercase() }) })
+                }
+            }
+            NavHost(nav, startDestination = "routing", modifier = Modifier.weight(1f)) {
+                composable("routing") {
+                    val state by model.scenario.collectAsStateWithLifecycle()
+                    RoutingScreen(state, model::configure)
+                }
+                composable("camera") {
+                    val motion by model.trace.collectAsStateWithLifecycle()
+                    CameraScreen(motion.last)
+                }
+                composable("account") { AccountScreen(viewModel()) }
+                composable("motion") { MotionScreen(model) }
+            }
         }
     }
 }
@@ -71,6 +98,57 @@ private fun Panel(content: @Composable ColumnScope.() -> Unit) {
 private fun Page(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+}
+
+@Composable
+private fun Options(title: String, labels: List<String>, index: Int, select: (Int) -> Unit) {
+    Text(title, fontWeight = FontWeight.SemiBold)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        labels.forEachIndexed { i, label ->
+            val colors = if (index == i) ButtonDefaults.buttonColors()
+                else ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Ink)
+            Button({ select(i) }, Modifier.weight(1f), colors = colors,
+                contentPadding = PaddingValues(horizontal = 1.dp)) { Text(label) }
+        }
+    }
+}
+
+@Composable
+private fun RoutingScreen(s: Scenario, change: (Scenario) -> Unit) = Page {
+    val d = s.decision()
+    Panel {
+        Text("ESTIMATED ROUTE", color = Mint, style = MaterialTheme.typography.labelMedium)
+        Text(d.tier.name, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+        Text(d.reason)
+        Text(if (d.meetsDeadline) "Within the ${s.deadline} ms budget" else "Over the ${s.deadline} ms budget",
+            color = if (d.meetsDeadline) Mint else Color(0xFFFFBC81))
+    }
+    Text("Estimated latency", fontWeight = FontWeight.Bold)
+    val max = d.estimates.values.max().toFloat()
+    Tier.entries.forEach { tier ->
+        val time = d.estimates[tier]
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tier.name, Modifier.width(64.dp))
+            LinearProgressIndicator(progress = { (time?.toFloat() ?: 0f) / max },
+                modifier = Modifier.weight(1f).height(7.dp),
+                color = if (tier == d.tier) Green else Color(0xFF749B99))
+            Text(time?.let { "${it.roundToInt()} ms" } ?: "Offline", Modifier.padding(start = 12.dp))
+        }
+    }
+    val modes = listOf(null) + Tier.entries
+    Options("Processing mode", modes.map { it?.name ?: "Auto" }, modes.indexOf(s.forced)) {
+        change(s.copy(forced = modes[it]))
+    }
+    Options("Network scenario", listOf("Online", "Offline", "HTTP 503"), s.network.ordinal) {
+        change(s.copy(network = Network.entries[it]))
+    }
+    Text("Image size   ·   ${s.sizeKb} kB", fontWeight = FontWeight.SemiBold)
+    Slider(s.sizeKb.toFloat(), { change(s.copy(sizeKb = it.roundToInt())) }, valueRange = 20f..500f)
+    Text("Deadline   ·   ${s.deadline} ms", fontWeight = FontWeight.SemiBold)
+    Slider(s.deadline.toFloat(), { change(s.copy(deadline = it.roundToInt())) }, valueRange = 50f..500f)
+    Text("Simulation only. Phone compute 200 ms. Edge 10 Mbps + 10 ms RTT + 20 ms compute. Cloud 20 Mbps + 60 ms RTT + 15 ms compute. No images are sent.",
+        style = MaterialTheme.typography.bodySmall)
+    TextButton(onClick = { change(Scenario()) }) { Text("Reset scenario") }
 }
 
 @Composable

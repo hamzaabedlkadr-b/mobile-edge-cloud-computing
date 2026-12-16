@@ -113,6 +113,7 @@ internal fun CameraScreen(event: Candidate?) {
             photo != null -> {
                 Text("Photo approved", style = MaterialTheme.typography.titleLarge)
                 Text("JPEG · ${photo.sizeBytes / 1024} KiB")
+                DetectionActions(photo, event)
                 PhotoActions(photo, event)
                 OutlinedButton(onClick = { approved = null }) { Text("Take another photo") }
             }

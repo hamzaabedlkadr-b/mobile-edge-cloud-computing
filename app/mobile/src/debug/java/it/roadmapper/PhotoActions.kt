@@ -28,10 +28,10 @@ internal fun PhotoActions(photo: ReviewedPhoto, event: Candidate?) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ServiceError) {
-                message = if (e.code == 503) "Service busy. Phone model required but unavailable."
+                message = if (e.code == 503) "Service busy. Try Run on phone."
                     else "Service returned HTTP ${e.code}. Check the local service."
             } catch (_: Exception) {
-                message = "Could not verify the result. Check the local stub and retry."
+                message = "Could not verify the result. Check the local service and retry."
             } finally {
                 busy = false
             }
@@ -39,7 +39,7 @@ internal fun PhotoActions(photo: ReviewedPhoto, event: Candidate?) {
     }
 
     Text("Local test · ${LocalEdge.BASE}")
-    Text("Use only test images. The local service returns a fixed prediction. Queueing saves the approved JPEG privately on this device and sends it with replay coordinates to the local service when connected.")
+    Text("Use only test images. The stub returns a fixed prediction. Queueing saves the approved JPEG privately on this device and sends it with replay coordinates to the local service when connected.")
     val result = prediction
     if (result == null) {
         Button(enabled = !busy, onClick = {
@@ -56,7 +56,7 @@ internal fun PhotoActions(photo: ReviewedPhoto, event: Candidate?) {
         result.forwardedBy?.let { Text("Forwarded by $it") }
     }
     if (event?.simulated == true && event.position == replayFix) {
-        Button(enabled = !busy && !saved, onClick = {
+        Button(enabled = !busy && !saved && (result == null || result.label != null), onClick = {
             runRequest {
                 val store = ReportDatabase.get(context).reports()
                 val inserted = store.save(event, photo)

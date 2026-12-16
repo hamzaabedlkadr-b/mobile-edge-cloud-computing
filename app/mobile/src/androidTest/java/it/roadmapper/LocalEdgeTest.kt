@@ -16,7 +16,7 @@ class LocalEdgeTest {
 
     @Test fun replayRoundTrip() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("localEdge") == "true")
-        runBlocking {
+        val stub = runBlocking {
             assertEquals("edge", LocalEdge.health())
             val image = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888)
             image.eraseColor(Color.GRAY)
@@ -26,8 +26,13 @@ class LocalEdgeTest {
                 trip.sample(ms, 1700000000000L + ms, value, replayFix)
             }.single()
             val prediction = LocalEdge.infer(photo)
-            assertEquals("pothole", prediction.label)
+            if (prediction.model == "detector") {
+                assertNull(prediction.label)
+                assertNull(prediction.confidence)
+                return@runBlocking false
+            }
             assertEquals("stub", prediction.model)
+            assertEquals("pothole", prediction.label)
             assertEquals("edge", prediction.node)
             val first = LocalEdge.report(photo, event, prediction)
             assertTrue(first.created)
@@ -41,7 +46,9 @@ class LocalEdgeTest {
             assertTrue(marker.relativeTo(replayFix).distance < 1)
             val denied = runCatching { LocalEdge.report(photo, event.copy(simulated = false), prediction) }
             assertTrue(denied.exceptionOrNull() is IllegalArgumentException)
+            true
         }
+        if (!stub) return
         ui.onNodeWithText("Map").performClick()
         ui.waitUntil(10000) {
             ui.onAllNodesWithText("Pothole · 40 m · 0°").fetchSemanticsNodes().isNotEmpty()

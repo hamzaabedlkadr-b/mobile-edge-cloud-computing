@@ -38,7 +38,7 @@ internal val Hazard.tint get() = if (status == "confirmed") 0xffc33e26.toInt() e
 
 @Composable
 internal fun HazardScreen() {
-    var sample by remember { mutableStateOf(!edgeAvailable) }
+    var source by remember { mutableStateOf(if (edgeAvailable) "Local edge" else "Sample hazards") }
     var refresh by remember { mutableIntStateOf(0) }
     var hazards by remember { mutableStateOf(emptyList<Hazard>()) }
     var selected by remember { mutableStateOf<Hazard?>(null) }
@@ -46,34 +46,42 @@ internal fun HazardScreen() {
     var ar by remember { mutableStateOf(false) }
     var streets by remember { mutableStateOf(false) }
 
-    LaunchedEffect(sample, refresh) {
+    LaunchedEffect(source, refresh) {
         note = "Loading hazards…"
         try {
-            hazards = (if (sample) examples else fetchHazards()).sortedBy { it.relativeTo(observer).distance }
+            hazards = when (source) {
+                "Cloud" -> Cloud.hazards()
+                "Local edge" -> fetchHazards()
+                else -> examples
+            }.sortedBy { it.relativeTo(observer).distance }
             selected = hazards.find { it.id == selected?.id } ?: hazards.firstOrNull()
-            note = if (hazards.isEmpty()) "No nearby reports. Queue a replay or try samples."
+            note = if (hazards.isEmpty()) "No nearby reports. Try samples."
                 else "${hazards.size} hazards · ${hazards.count { it.status == "confirmed" }} confirmed"
         } catch (e: CancellationException) {
             throw e
+        } catch (_: SignInRequired) {
+            note = "Sign in under Account to load cloud hazards."
         } catch (_: Exception) {
-            note = if (hazards.isEmpty()) "Edge unavailable. Retry or use samples."
-                else "Edge unavailable. Showing previous results."
+            note = if (hazards.isEmpty()) "$source unavailable. Retry or use samples."
+                else "$source unavailable. Showing previous results."
         }
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (sample) "Sample hazards" else "Local edge", style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f))
-            if (edgeAvailable) {
-                if (!sample) TextButton(onClick = { refresh++ }) { Text("Refresh") }
-                TextButton(onClick = {
-                    hazards = emptyList()
-                    selected = null
-                    ar = false
-                    sample = !sample
-                }) { Text(if (sample) "Use edge" else "Samples") }
+            Text(source, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (source != "Sample hazards") TextButton(onClick = { refresh++ }) { Text("Refresh") }
+            fun switchTo(next: String) {
+                hazards = emptyList()
+                selected = null
+                ar = false
+                source = next
             }
+            if (source != "Cloud") TextButton(onClick = { switchTo("Cloud") }) { Text("Cloud") }
+            if (source != "Local edge" && edgeAvailable)
+                TextButton(onClick = { switchTo("Local edge") }) { Text("Use edge") }
+            if (source != "Sample hazards")
+                TextButton(onClick = { switchTo("Sample hazards") }) { Text("Samples") }
         }
         Text(note, style = MaterialTheme.typography.bodyMedium)
         Text("Rome · simulated viewpoint · 40 m south of replay", style = MaterialTheme.typography.bodySmall)

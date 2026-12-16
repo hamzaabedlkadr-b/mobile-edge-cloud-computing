@@ -1,6 +1,6 @@
 # Road Mapper on a physical Android phone
 
-Use Android 8.0 or newer, a USB data cable and a test image with no personal details. Keep the device stationary during camera tests. This debug demo uses a fixed detector and a simulated position. No Google account or Firebase setup is needed.
+Use Android 8.0 or newer, a USB data cable and a test image with no personal details. Keep the device stationary during camera tests. The USB fixture uses a fixed detector and simulated position. It needs no account. For trained inference, follow the [model and cloud setup](../README.md#trained-phone-model-and-deployed-cloud).
 
 ## Prepare the connection
 
@@ -28,6 +28,12 @@ The phone should show 127.0.0.1:8080 after approving a test photo. The emulator 
 | Offline save | Run a new replay. Disable Wi-Fi and mobile data on the test device. Capture and approve another test image, then queue it without requesting inference first. Expect one queued report. |
 | Restart | Close the app and reopen it while still offline. Camera should still show the queued count. Do not clear storage or uninstall. |
 | Reconnect | Restore the previous connection and keep USB attached. Allow time for scheduling. Expect one more sent report and no waiting copies of that event. Tap Check nearby hazards. A merged hazard can include multiple reports. |
+
+## Phone and cloud comparison
+
+1. Use airplane mode, review a non-sensitive test image and run **Run on phone**. Record any boxes, confidence, inference time and total time. Try a blank scene too.
+2. Restore connectivity. Under **Account**, check the cloud connection and sign in with a project account. Approve a test image, run it locally and use **Send to cloud for inference** on that same JPEG. Record both results and any fallback.
+3. Open **Map → Cloud**. Confirm that the signed-in query succeeds even when the Rome area is empty. Do not send test reports to the deployed database.
 
 ## Map and AR check
 

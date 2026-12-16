@@ -21,7 +21,7 @@ The APK is at `app/mobile/build/outputs/apk/debug/mobile-debug.apk` relative to 
 2. **Motion** → **Replay bump** produces a four-second synthetic signal. The rebound should leave the count at one. **Live sensor** starts a fresh session using Android linear acceleration where available. Switching screens or leaving the app stops collection.
 
 3. **Camera** captures and reviews a photo locally.
-4. **Map** shows local edge hazards or labelled samples. Tap a marker, select a row or switch to AR.
+4. **Map** shows cloud hazards, debug edge results or labelled samples. Tap a marker, select a row or switch to AR.
 5. **Alerts** tests notifications and manages a nearby area subscription.
 6. **Account** supports Firebase email/password sign-in and sign-out. For a connected build, register the Android app as `it.roadmapper`, enable Email/Password, provision a test user and put the matching private configuration at `app/mobile/google-services.json`. Rebuild after adding or removing it. Missing configuration leaves sign-in disabled. Never commit credentials.
 
@@ -41,19 +41,35 @@ Inspect the processed image even when zero regions are found. Tap any missed det
 
 Camera instrumentation tests need an emulated rear camera and grant camera permission on the test device. Tests cover synthetic capture, OCR, masking, failure handling and JPEG output. Real-world detector accuracy still requires field testing.
 
+## Trained phone model and deployed cloud
+
+1. Place the team’s private `phone_int8.tflite` in `app/mobile/src/main/assets/` and rebuild. The model and `google-services.json` are ignored by Git. Without the model the app still builds and reports the missing asset when requested. Keep configured APKs private.
+2. After photo approval, tap **Run on phone**. LiteRT runs offline. Yellow marks the highest-scoring box and cyan marks additional detections. Inference time measures the interpreter call. Total time also includes loading, preprocessing and decoding.
+3. **Account → Check cloud connection** checks the deployed HTTPS endpoint and detector without signing in. For protected requests use a provisioned Firebase account. The client obtains a Firebase ID token for each request and refuses redirects.
+4. **Send to cloud for inference** uploads the approved JPEG to `/v1/infer` without position data. HTTP 503 triggers phone inference. **Map → Cloud** reads `/v1/hazards` within 1 km of the simulated Rome viewpoint. Empty results are valid.
+5. A live GPS-tagged bump and a positive phone or cloud prediction enable **Submit report to cloud**. Verify that the displayed coordinates match the photo. This separately uploads the photo, location, time, acceleration, label and confidence to `/v1/reports`. Retries reuse the event UUID. Cloud submissions are manual and do not enter the debug queue. Never submit synthetic data to the deployed service.
+
+The phone export takes float32 RGB planes scaled to 0–1 with shape `[1,3,640,640]`. Resize proportionally and center on grey 114. Output `[1,8,8400]` contains normalized center coordinates and dimensions followed by longitudinal, transverse, alligator crack and pothole scores. Remove padding, clip to the image, keep scores ≥ 0.35 and apply per-class non-maximum suppression at IoU 0.5. Empty detections cannot create reports. The local edge accepts both `stub` and `detector`. A queued image without a detection stops with a visible failure and can be deleted.
+
+To exercise optional checks on a signed-out, configured emulator, install the debug and test APKs and run:
+
+```sh
+adb shell am instrument -w -e phoneModel true -e signedOut true -e cloudHealth true -e class it.roadmapper.DetectorTest,it.roadmapper.CameraTest it.roadmapper.test/androidx.test.runner.AndroidJUnitRunner
+```
+
 ## Local edge demonstration
 
 Use test images only. For a physical Android device see [the USB checklist](app/PHONE_TEST.md). Follow the [service setup](service/README.md) to create the Python environment. Run this from the repository root in one terminal.
 
 ```sh
 cd service
-DATA_DIR="$(mktemp -d)" AUTH_MODE=disabled DETECTOR=stub .venv/bin/gunicorn --workers 1 --threads 4 --bind 127.0.0.1:8080 "hazard_service:create_app()"
+DATA_DIR="$(mktemp -d)" AUTH_MODE=disabled DETECTOR=stub .venv/bin/gunicorn --workers 1 --threads 32 --bind 127.0.0.1:8080 "hazard_service:create_app()"
 ```
 
 1. Install the debug app and run **Motion → Replay bump**. Wait for one simulated event.
 2. Open **Camera**, capture a test image, check the masks and approve it.
-3. Tap **Send photo for test inference**. The client checks GET /health for the stub and posts the reviewed JPEG to /v1/infer. The result shows the executing node, fixed label and measured timing. The stub always returns pothole with 90% confidence.
-4. Tap **Queue replay for automatic sync**. Step 3 is optional. This works even if the device has no network connection. When connected, WorkManager checks the stub, runs inference and posts the approved photo and simulated event. After delivery, **Check nearby hazards** queries the service within 1 km. Replay again for a new report.
+3. Tap **Send photo for test inference**. The client checks GET /health for stub or detector and posts the reviewed JPEG to /v1/infer. The result shows the executing node, fixed label and measured timing. The stub always returns pothole with 90% confidence.
+4. Tap **Queue replay for automatic sync**. Step 3 is optional. This works even if the device has no network connection. When connected, WorkManager checks the local service, runs inference and posts the approved photo and simulated event. After delivery, **Check nearby hazards** queries the service within 1 km. Replay again for a new report.
 
 ### Offline delivery
 
@@ -61,7 +77,7 @@ The debug client uses Room to save one event per UUID together with the reviewed
 
 Connection failures, HTTP 408, 429 and server errors trigger retries with exponential backoff. Other errors leave a failed row and its photo available for deletion. A sent report can still have pending hazard status until a second user confirms it. See **Camera** for counts.
 
-Only debug builds allow HTTP to the emulator host at 10.0.2.2 or loopback at 127.0.0.1 for USB testing. This demo accepts only replay coordinates. It never sends Firebase credentials or live locations. Release builds omit the queue and local service client. The service keeps submitted reports and photos in its own data directory. The offloading simulator is separate from this demonstration.
+Only debug builds allow HTTP to the emulator host at 10.0.2.2 or loopback at 127.0.0.1 for USB testing. The local HTTP test client accepts only replay coordinates and never sends Firebase credentials or live locations. Release builds omit the queue and local service client. The service keeps submitted reports and photos in its own data directory. The offloading simulator is separate from this demonstration.
 
 Run the opt-in Android integration test from **app/** with the service running.
 
@@ -73,7 +89,7 @@ Run the opt-in Android integration test from **app/** with the service running.
 
 After a replay report reaches the edge, open **Map → Refresh**. The debug client requests hazards up to 1 km from the Rome replay coordinates. Pending reports use amber, confirmed hazards use red and the blue point marks the simulated observer. Pan, pinch or tap **Recenter**. Select a row to inspect the report count, confidence, distance and bearing. The grid works without street tiles. **Streets · online** requests map tiles for the viewed area from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) through osmdroid.
 
-**Samples** shows three synthetic hazards independently of service results and works offline. **Use edge** switches back to the local service. A failed refresh keeps previous results labelled as stale. Release builds show samples only.
+**Samples** shows three synthetic hazards independently of service results and works offline. **Use edge** switches back to the local service. A failed refresh keeps previous results labelled as stale. Release builds offer samples and the cloud.
 
 **AR view** uses a CameraX preview and the Android rotation vector. The simulated observer is 40 m south of the replay event. Live GPS is not sent to the map service. As in lecture 16, the app transforms the east/north/up displacement into device coordinates using the transpose of the rotation matrix, then performs perspective projection. Targets behind the camera or outside its field of view are hidden. The overlay assumes a level road, a 1.5 m camera height and a 65° horizontal field of view. Actual lens geometry, magnetic heading and terrain can shift the overlay. Use **Manual** to simulate heading with the slider. No photo is captured by this screen.
 
@@ -93,4 +109,4 @@ The Kotlin core estimates upload time in milliseconds as 8 × bytes / (1000 × M
 
 The Compose UI observes ViewModel state. A callbackFlow registers and releases the motion listener. The detector uses acceleration magnitude, a 6 m/s² trigger, a reset below 2 m/s² and a 1.5 s cooldown. These provisional thresholds need road data and field validation. A candidate is not a confirmed pothole.
 
-Live authentication verification, trained inference, live report delivery and deployed services are still pending. See [the service guide](service/README.md) for backend setup and endpoints.
+Verify authenticated inference and report delivery with a provisioned account before a live demo. See [the service guide](service/README.md) for backend setup and endpoints.

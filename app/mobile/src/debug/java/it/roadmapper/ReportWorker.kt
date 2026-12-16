@@ -50,8 +50,9 @@ internal suspend fun deliver(
         }
         val reason = when (e) {
             is ServiceError -> "HTTP ${e.code}"
+            is NoDetection -> "No detection. No report sent."
             is IOException -> "Waiting for local service"
-            else -> "Check saved photo and stub configuration"
+            else -> "Check saved photo and edge configuration"
         }
         store.recordError(id, if (retry) "Queued" else "Failed", reason)
         return !retry

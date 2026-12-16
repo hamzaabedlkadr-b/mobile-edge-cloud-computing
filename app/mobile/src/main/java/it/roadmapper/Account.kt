@@ -15,6 +15,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -78,5 +80,22 @@ fun AccountScreen(model: AccountModel) {
                 }
             }
         }
+
+        val scope = rememberCoroutineScope()
+        var health by remember { mutableStateOf("") }
+        OutlinedButton(enabled = health != "Connecting…", onClick = {
+            health = "Connecting…"
+            scope.launch {
+                health = try {
+                    Cloud.health()
+                    "Cloud detector online"
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    "Could not verify the cloud detector."
+                }
+            }
+        }) { Text("Check cloud connection") }
+        if (health.isNotEmpty()) Text(health)
     }
 }

@@ -26,6 +26,7 @@ android {
 }
 kotlin { jvmToolchain(17) }
 dependencies {
+    implementation("com.google.ai.edge.litert:litert:1.2.0")
     implementation("org.osmdroid:osmdroid-android:6.1.20")
     debugImplementation("androidx.room:room-runtime:2.7.2")
     debugImplementation("androidx.room:room-ktx:2.7.2")

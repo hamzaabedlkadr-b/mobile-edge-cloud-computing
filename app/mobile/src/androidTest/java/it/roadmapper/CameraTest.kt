@@ -6,6 +6,7 @@ import android.media.ExifInterface
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.rule.GrantPermissionRule
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -33,7 +34,21 @@ class CameraTest {
         ui.waitUntil(10000) {
             ui.onAllNodesWithText("Photo approved").fetchSemanticsNodes().isNotEmpty()
         }
-        ui.onNodeWithText("Take another photo").performClick()
+        val args = InstrumentationRegistry.getArguments()
+        if (args.getString("phoneModel") == "true") {
+            ui.onNodeWithText("Run on phone").performScrollTo().performClick()
+            ui.waitUntil(30000) {
+                ui.onAllNodesWithText("phone · ", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+        if (args.getString("signedOut") == "true") {
+            check(com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null)
+            ui.onNodeWithText("Send to cloud for inference").performScrollTo().performClick()
+            ui.waitUntil(10000) {
+                ui.onAllNodesWithText("Sign in under Account to use the cloud.").fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+        ui.onNodeWithText("Take another photo").performScrollTo().performClick()
         ui.onNodeWithText("Capture photo").assertExists()
     }
 }

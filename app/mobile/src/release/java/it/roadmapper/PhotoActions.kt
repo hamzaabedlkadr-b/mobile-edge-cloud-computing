@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 
 @Composable
 internal fun PhotoActions(photo: ReviewedPhoto, event: Candidate?) {
-    Text("Local preview only. Leaving this screen discards the photo.")
+    Text("Leaving this screen discards the local preview.")
 }
 
 @Composable

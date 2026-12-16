@@ -26,6 +26,7 @@ android {
 }
 kotlin { jvmToolchain(17) }
 dependencies {
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
     debugImplementation("androidx.room:room-runtime:2.7.2")
     debugImplementation("androidx.room:room-ktx:2.7.2")
     add("kspDebug", "androidx.room:room-compiler:2.7.2")

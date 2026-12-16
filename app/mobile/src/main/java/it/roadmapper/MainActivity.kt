@@ -51,7 +51,7 @@ private fun RoadApp(model: RoadModel = viewModel()) {
     val nav = rememberNavController()
     RecoverReports()
     val current by nav.currentBackStackEntryAsState()
-    val tabs = listOf("routing", "motion", "camera", "account")
+    val tabs = listOf("routing", "motion", "camera", "map", "account")
     Scaffold { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -80,6 +80,7 @@ private fun RoadApp(model: RoadModel = viewModel()) {
                     val motion by model.trace.collectAsStateWithLifecycle()
                     CameraScreen(motion.last)
                 }
+                composable("map") { HazardScreen() }
                 composable("account") { AccountScreen(viewModel()) }
                 composable("motion") { MotionScreen(model) }
             }

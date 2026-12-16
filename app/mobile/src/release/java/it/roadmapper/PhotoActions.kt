@@ -13,3 +13,6 @@ internal fun RecoverReports() = Unit
 
 @Composable
 internal fun ReportSummary() = Unit
+
+internal suspend fun fetchHazards(): List<Hazard> = emptyList()
+internal const val edgeAvailable = false

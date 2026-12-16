@@ -7,8 +7,13 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import org.junit.Rule
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 
 class LocalEdgeTest {
+    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+
     @Test fun replayRoundTrip() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("localEdge") == "true")
         runBlocking {
@@ -30,8 +35,19 @@ class LocalEdgeTest {
             assertFalse(retry.created)
             assertEquals(first.hazardId, retry.hazardId)
             assertEquals(first.status, LocalEdge.nearby()[first.hazardId])
+            val marker = LocalEdge.hazards().single { it.id == first.hazardId }
+            assertEquals("pothole", marker.label)
+            assertEquals(first.status, marker.status)
+            assertTrue(marker.relativeTo(replayFix).distance < 1)
             val denied = runCatching { LocalEdge.report(photo, event.copy(simulated = false), prediction) }
             assertTrue(denied.exceptionOrNull() is IllegalArgumentException)
         }
+        ui.onNodeWithText("Map").performClick()
+        ui.waitUntil(10000) {
+            ui.onAllNodesWithText("Pothole · 40 m · 0°").fetchSemanticsNodes().isNotEmpty()
+        }
+        ui.onNodeWithText("Local edge").assertExists()
+        ui.onNodeWithText("Refresh").performClick()
+        ui.onNodeWithText("Pothole").assertExists()
     }
 }

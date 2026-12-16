@@ -29,4 +29,10 @@ The phone should show 127.0.0.1:8080 after approving a test photo. The emulator 
 | Restart | Close the app and reopen it while still offline. Camera should still show the queued count. Do not clear storage or uninstall. |
 | Reconnect | Restore the previous connection and keep USB attached. Allow time for scheduling. Expect one more sent report and no waiting copies of that event. Tap Check nearby hazards. A merged hazard can include multiple reports. |
 
+## Map and AR check
+
+1. After sync, open **Map**, press **Refresh** and select the reported pothole. With a fresh test database it should appear roughly 40 m north of the simulated observer.
+2. Select **Samples** and check both amber and red markers. Pinch to zoom, drag and recenter. Toggle the online street layer only if network access is available.
+3. While stationary, choose the sample pothole and open **AR view**. Allow the camera. Hold the phone upright, face north and tilt slightly down. Turn away and check that the marker leaves the frame. In **Manual**, use 0° to bring it back. Record any alignment error and whether the sensor was available. The location is simulated.
+
 Record phone model, Android version, network, GPS accuracy, timing and any permission or camera errors. Keep simulated results separate from real recognition measurements. After testing, remove the tunnel with `adb reverse --remove tcp:8080`, stop the test service, and restore the phone's previous debugging setting.

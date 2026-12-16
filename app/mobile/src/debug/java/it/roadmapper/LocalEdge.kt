@@ -95,14 +95,19 @@ internal object LocalEdge {
         return Receipt(response.getBoolean("created"), hazard.getString("id"), hazard.getString("status"))
     }
 
-    suspend fun nearby(): Map<String, String> {
+    suspend fun nearby() = hazards().associate { it.id to it.status }
+
+    suspend fun hazards(): List<Hazard> {
         val list = call("/v1/hazards?lat=${replayFix.lat}&lon=${replayFix.lon}&radius_m=1000")
             .getJSONArray("hazards")
-        return buildMap {
-            for (i in 0 until list.length()) {
-                val item = list.getJSONObject(i)
-                put(item.getString("id"), item.getString("status"))
-            }
+        return List(list.length()) { i ->
+            val h = list.getJSONObject(i)
+            Hazard(h.getString("id"), h.getDouble("lat"), h.getDouble("lon"),
+                h.getString("label"), h.getString("status"), h.getInt("reports"),
+                h.getDouble("confidence"))
         }
     }
 }
+
+internal suspend fun fetchHazards(): List<Hazard> = LocalEdge.hazards()
+internal const val edgeAvailable = true

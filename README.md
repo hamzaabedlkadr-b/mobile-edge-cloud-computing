@@ -21,7 +21,8 @@ The APK is at `app/mobile/build/outputs/apk/debug/mobile-debug.apk` relative to 
 2. **Motion** → **Replay bump** produces a four-second synthetic signal. The rebound should leave the count at one. **Live sensor** starts a fresh session using Android linear acceleration where available. Switching screens or leaving the app stops collection.
 
 3. **Camera** captures and reviews a photo locally.
-4. **Account** supports Firebase email/password sign-in and sign-out. For a connected build, register the Android app as `it.roadmapper`, enable Email/Password, provision a test user and put the matching private configuration at `app/mobile/google-services.json`. Rebuild after adding or removing it. Missing configuration leaves sign-in disabled. Never commit credentials.
+4. **Map** shows local edge hazards or labelled samples. Tap a marker, select a row or switch to AR.
+5. **Account** supports Firebase email/password sign-in and sign-out. For a connected build, register the Android app as `it.roadmapper`, enable Email/Password, provision a test user and put the matching private configuration at `app/mobile/google-services.json`. Rebuild after adding or removing it. Missing configuration leaves sign-in disabled. Never commit credentials.
 
 ## Location and motion
 
@@ -66,6 +67,16 @@ Run the opt-in Android integration test from **app/** with the service running.
 ```sh
 ./gradlew -Pandroid.testInstrumentationRunnerArguments.localEdge=true :mobile:connectedDebugAndroidTest
 ```
+
+## Hazard map and AR
+
+After a replay report reaches the edge, open **Map → Refresh**. The debug client requests hazards up to 1 km from the Rome replay coordinates. Pending reports use amber, confirmed hazards use red and the blue point marks the simulated observer. Pan, pinch or tap **Recenter**. Select a row to inspect the report count, confidence, distance and bearing. The grid works without street tiles. **Streets · online** requests map tiles for the viewed area from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) through osmdroid.
+
+**Samples** shows three synthetic hazards independently of service results and works offline. **Use edge** switches back to the local service. A failed refresh keeps previous results labelled as stale. Release builds show samples only.
+
+**AR view** uses a CameraX preview and the Android rotation vector. The simulated observer is 40 m south of the replay event. Live GPS is not sent to the map service. As in lecture 16, the app transforms the east/north/up displacement into device coordinates using the transpose of the rotation matrix, then performs perspective projection. Targets behind the camera or outside its field of view are hidden. The overlay assumes a level road, a 1.5 m camera height and a 65° horizontal field of view. Actual lens geometry, magnetic heading and terrain can shift the overlay. Use **Manual** to simulate heading with the slider. No photo is captured by this screen.
+
+The lecture's Polaris example is covered by a regression test at pixel (540, 747). The emulator tests exercise sample selection, projection with a manual heading and the display of a saved replay report when the local integration test is enabled.
 
 ## Design and limitations
 

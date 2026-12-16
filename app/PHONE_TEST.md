@@ -36,3 +36,11 @@ The phone should show 127.0.0.1:8080 after approving a test photo. The emulator 
 3. While stationary, choose the sample pothole and open **AR view**. Allow the camera. Hold the phone upright, face north and tilt slightly down. Turn away and check that the marker leaves the frame. In **Manual**, use 0° to bring it back. Record any alignment error and whether the sensor was available. The location is simulated.
 
 Record phone model, Android version, network, GPS accuracy, timing and any permission or camera errors. Keep simulated results separate from real recognition measurements. After testing, remove the tunnel with `adb reverse --remove tcp:8080`, stop the test service, and restore the phone's previous debugging setting.
+
+
+## Nearby alert test
+
+1. Open Alerts and choose Test notification. Allow notifications and check that tapping the alert opens Map.
+2. On a device with Google Play services and the configured build, choose Use Rome replay area. Wait for the nine-cell subscription to finish. The USB stub alone cannot send cloud pushes.
+3. Coordinate a test in the configured Firebase project. Have two distinct signed-in test users report the same hazard within 15 m near the Rome replay coordinates. Check that the first report stays pending and the second confirms it.
+4. Record the time from confirmation to notification. Repeat with a new hazard while the app is backgrounded. Check that duplicate data messages for the same ID do not produce another alert. Turn off alerts and wait for unsubscription after testing.

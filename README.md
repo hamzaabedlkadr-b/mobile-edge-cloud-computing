@@ -22,7 +22,8 @@ The APK is at `app/mobile/build/outputs/apk/debug/mobile-debug.apk` relative to 
 
 3. **Camera** captures and reviews a photo locally.
 4. **Map** shows local edge hazards or labelled samples. Tap a marker, select a row or switch to AR.
-5. **Account** supports Firebase email/password sign-in and sign-out. For a connected build, register the Android app as `it.roadmapper`, enable Email/Password, provision a test user and put the matching private configuration at `app/mobile/google-services.json`. Rebuild after adding or removing it. Missing configuration leaves sign-in disabled. Never commit credentials.
+5. **Alerts** tests notifications and manages a nearby area subscription.
+6. **Account** supports Firebase email/password sign-in and sign-out. For a connected build, register the Android app as `it.roadmapper`, enable Email/Password, provision a test user and put the matching private configuration at `app/mobile/google-services.json`. Rebuild after adding or removing it. Missing configuration leaves sign-in disabled. Never commit credentials.
 
 ## Location and motion
 
@@ -77,6 +78,14 @@ After a replay report reaches the edge, open **Map → Refresh**. The debug clie
 **AR view** uses a CameraX preview and the Android rotation vector. The simulated observer is 40 m south of the replay event. Live GPS is not sent to the map service. As in lecture 16, the app transforms the east/north/up displacement into device coordinates using the transpose of the rotation matrix, then performs perspective projection. Targets behind the camera or outside its field of view are hidden. The overlay assumes a level road, a 1.5 m camera height and a 65° horizontal field of view. Actual lens geometry, magnetic heading and terrain can shift the overlay. Use **Manual** to simulate heading with the slider. No photo is captured by this screen.
 
 The lecture's Polaris example is covered by a regression test at pixel (540, 747). The emulator tests exercise sample selection, projection with a manual heading and the display of a saved replay report when the local integration test is enabled.
+
+## Nearby notifications
+
+**Alerts → Test notification** posts a device-only example. It does not subscribe the device. Allow notifications when prompted. On Android 8 and later the channel is called **Nearby road hazards**.
+
+Firebase Messaging needs the private Android configuration described above and a device with Google Play services. Choose **Use Rome replay area** or **Use current GPS area** to subscribe. GPS selection uses a single fresh fix while the screen is active. The app supplies approximate area codes to Firebase. Selecting a new area replaces the previous selection. **Turn off alerts** schedules unsubscription. Network access is required to complete the change.
+
+The topic format is `hazards_<geohash5>`. Rome uses `hazards_sr2yk` plus the eight neighboring cells. For application-side filtering in foreground and background, send a data-only message on the confirmed hazard's topic with string fields `hazard_id`, `label`, `status=confirmed`, `lat` and `lon`. The client remembers up to 200 IDs. Android may display background messages with a notification payload directly, bypassing the app's filters. Tapping the alert opens the existing map, which still uses the local edge or samples.
 
 ## Design and limitations
 

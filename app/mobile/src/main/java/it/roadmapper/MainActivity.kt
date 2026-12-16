@@ -36,22 +36,25 @@ private val Paper = Color(0xFFF2F6F5)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        createAlertChannel()
+        val openMap = intent.getBooleanExtra("showMap", false) || intent.hasExtra("hazard_id") || intent.hasExtra("google.message_id")
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Green, background = Paper,
                 surface = Color.White, onSurface = Ink, onBackground = Ink)) {
-                RoadApp()
+                RoadApp(openMap)
             }
         }
     }
 }
 
 @Composable
-private fun RoadApp(model: RoadModel = viewModel()) {
+private fun RoadApp(openMap: Boolean, model: RoadModel = viewModel()) {
     val nav = rememberNavController()
     RecoverReports()
+    LaunchedEffect(openMap) { if (openMap) nav.navigate("map") { launchSingleTop = true } }
     val current by nav.currentBackStackEntryAsState()
-    val tabs = listOf("routing", "motion", "camera", "map", "account")
+    val tabs = listOf("routing", "motion", "camera", "map", "alerts", "account")
     Scaffold { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -81,6 +84,7 @@ private fun RoadApp(model: RoadModel = viewModel()) {
                     CameraScreen(motion.last)
                 }
                 composable("map") { HazardScreen() }
+                composable("alerts") { AlertSettings() }
                 composable("account") { AccountScreen(viewModel()) }
                 composable("motion") { MotionScreen(model) }
             }

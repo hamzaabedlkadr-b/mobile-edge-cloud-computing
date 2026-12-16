@@ -51,6 +51,7 @@ internal fun HazardScreen() {
         try {
             hazards = when (source) {
                 "Cloud" -> Cloud.hazards()
+                "Project edge" -> requireNotNull(projectEdge).hazards()
                 "Local edge" -> fetchHazards()
                 else -> examples
             }.sortedBy { it.relativeTo(observer).distance }
@@ -60,7 +61,7 @@ internal fun HazardScreen() {
         } catch (e: CancellationException) {
             throw e
         } catch (_: SignInRequired) {
-            note = "Sign in under Account to load cloud hazards."
+            note = "Sign in under Account to load remote hazards."
         } catch (_: Exception) {
             note = if (hazards.isEmpty()) "$source unavailable. Retry or use samples."
                 else "$source unavailable. Showing previous results."
@@ -77,6 +78,8 @@ internal fun HazardScreen() {
                 ar = false
                 source = next
             }
+            if (source != "Project edge" && projectEdge != null)
+                TextButton(onClick = { switchTo("Project edge") }) { Text("Edge") }
             if (source != "Cloud") TextButton(onClick = { switchTo("Cloud") }) { Text("Cloud") }
             if (source != "Local edge" && edgeAvailable)
                 TextButton(onClick = { switchTo("Local edge") }) { Text("Use edge") }

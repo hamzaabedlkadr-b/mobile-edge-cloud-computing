@@ -60,7 +60,7 @@ private fun RoadApp(openMap: Boolean, model: RoadModel = viewModel()) {
             Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Road Mapper", style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text("LOCAL DEMO", color = Green, style = MaterialTheme.typography.labelMedium)
+                Text("ROAD HAZARDS", color = Green, style = MaterialTheme.typography.labelMedium)
             }
             ScrollableTabRow(edgePadding = 0.dp, selectedTabIndex = tabs.indexOf(current?.destination?.route).coerceAtLeast(0)) {
                 tabs.forEach { route ->
@@ -155,6 +155,8 @@ private fun RoutingScreen(s: Scenario, change: (Scenario) -> Unit) = Page {
     Text("Simulation only. Phone compute 200 ms. Edge 10 Mbps + 10 ms RTT + 20 ms compute. Cloud 20 Mbps + 60 ms RTT + 15 ms compute. No images are sent.",
         style = MaterialTheme.typography.bodySmall)
     TextButton(onClick = { change(Scenario()) }) { Text("Reset scenario") }
+    HorizontalDivider()
+    TrialControls()
 }
 
 @Composable

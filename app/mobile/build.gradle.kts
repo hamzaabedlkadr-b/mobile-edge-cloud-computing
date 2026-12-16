@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.google.devtools.ksp") version "2.0.21-1.0.28"
     id("com.google.gms.google-services") version "4.4.2" apply false
@@ -7,18 +9,31 @@ plugins {
 }
 if (file("google-services.json").isFile) apply(plugin = "com.google.gms.google-services")
 
+// Set only in a trusted local build. Never accept token destinations from intents or QR codes.
+val local = Properties()
+rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use { local.load(it) }
+val edgeOrigin = providers.gradleProperty("roadEdgeUrl").orNull
+    ?: local.getProperty("roadEdgeUrl", "")
+require(edgeOrigin.isEmpty() || edgeOrigin.matches(Regex("https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?"))) {
+    "roadEdgeUrl must be an HTTPS origin without a path"
+}
+
 android {
     namespace = "it.roadmapper"
     compileSdk = 35
     defaultConfig {
         applicationId = "it.roadmapper"
+        buildConfigField("String", "EDGE_ORIGIN", "\"$edgeOrigin\"")
         minSdk = 26
         targetSdk = 35
         versionCode = 1
         versionName = "0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

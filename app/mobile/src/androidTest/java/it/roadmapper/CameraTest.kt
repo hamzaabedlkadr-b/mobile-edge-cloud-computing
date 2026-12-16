@@ -43,6 +43,12 @@ class CameraTest {
         }
         if (args.getString("signedOut") == "true") {
             check(com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null)
+            if (args.getString("phoneModel") == "true") {
+                ui.onNodeWithText("Auto · allow remote inference").performScrollTo().performClick()
+                ui.waitUntil(30000) {
+                    ui.onAllNodesWithText("Local processing selected.", substring = true).fetchSemanticsNodes().isNotEmpty()
+                }
+            }
             ui.onNodeWithText("Send to cloud for inference").performScrollTo().performClick()
             ui.waitUntil(10000) {
                 ui.onAllNodesWithText("Sign in under Account to use the cloud.").fetchSemanticsNodes().isNotEmpty()

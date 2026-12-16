@@ -97,5 +97,26 @@ fun AccountScreen(model: AccountModel) {
             }
         }) { Text("Check cloud connection") }
         if (health.isNotEmpty()) Text(health)
+        val edge = projectEdge
+        if (edge == null) {
+            Text("Project edge unavailable. Configure roadEdgeUrl and rebuild.")
+        } else {
+            Text("Project edge · ${edge.BASE}")
+            var status by remember { mutableStateOf("") }
+            OutlinedButton(enabled = status != "Connecting…", onClick = {
+                status = "Connecting…"
+                scope.launch {
+                    status = try {
+                        val info = edge.probe()
+                        "Edge online · queue ${info.queued}/${info.capacity}"
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        "Could not verify the edge detector."
+                    }
+                }
+            }) { Text("Check edge connection") }
+            if (status.isNotEmpty()) Text(status)
+        }
     }
 }

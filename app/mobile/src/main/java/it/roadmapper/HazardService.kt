@@ -11,6 +11,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.Proxy
+import java.net.URI
 import java.net.URL
 import java.util.UUID
 
@@ -26,15 +27,41 @@ internal class ServiceError(val code: Int) : IOException("HTTP $code")
 internal class SignInRequired : IOException()
 internal class NoDetection : IllegalArgumentException()
 
-internal object Cloud : HazardService("https://34-111-184-186.sslip.io", authenticated = true)
+internal object Cloud : HazardService("https://34-111-184-186.sslip.io", Tier.Cloud)
+internal val projectEdge = BuildConfig.EDGE_ORIGIN.takeIf { it.isNotBlank() }?.let {
+    HazardService(it, Tier.Edge)
+}
 
-internal open class HazardService(val BASE: String, private val authenticated: Boolean = false) {
-    init { require(!authenticated || URL(BASE).protocol == "https") }
+internal fun currentAccount() = try {
+    FirebaseAuth.getInstance(FirebaseApp.getInstance()).currentUser
+} catch (_: IllegalStateException) {
+    null
+}
 
-    private suspend fun token(): String {
-        val app = try { FirebaseApp.getInstance() } catch (_: IllegalStateException) { throw SignInRequired() }
-        val user = FirebaseAuth.getInstance(app).currentUser ?: throw SignInRequired()
-        return user.getIdToken(false).await().token ?: throw SignInRequired()
+private suspend fun firebaseToken(): String {
+    val user = currentAccount() ?: throw SignInRequired()
+    return user.getIdToken(false).await().token ?: throw SignInRequired()
+}
+
+internal data class Health(val node: String, val queued: Int, val capacity: Int)
+
+internal open class HazardService(
+    val BASE: String,
+    private val destination: Tier? = null,
+    private val token: suspend () -> String = ::firebaseToken,
+    private val open: (URL) -> HttpURLConnection = {
+        (if (destination == null) it.openConnection(Proxy.NO_PROXY) else it.openConnection()) as HttpURLConnection
+    }
+) {
+    private val authenticated = destination != null
+
+    init {
+        val origin = URI(BASE)
+        require(destination != Tier.Phone && origin.host != null && origin.rawUserInfo == null &&
+            origin.rawQuery == null && origin.rawFragment == null && origin.rawPath.isEmpty() &&
+            origin.port in -1..65535 && origin.port != 0)
+        if (authenticated) require(origin.scheme == "https")
+        else require(BASE in setOf("http://10.0.2.2:8080", "http://127.0.0.1:8080"))
     }
 
     private fun supported(model: String) = model == "detector" || (!authenticated && model == "stub")
@@ -44,10 +71,10 @@ internal open class HazardService(val BASE: String, private val authenticated: B
     ): JSONObject = withContext(Dispatchers.IO) {
         val bearer = if (authenticated && path != "/health") token() else null
         val url = URL(BASE + path)
-        val connection = (if (authenticated) url.openConnection() else url.openConnection(Proxy.NO_PROXY)) as HttpURLConnection
+        val connection = open(url)
         try {
-            connection.connectTimeout = 4000
-            connection.readTimeout = 15000
+            connection.connectTimeout = if (path == "/health") 1800 else 4000
+            connection.readTimeout = if (path == "/health") 1800 else 15000
             connection.instanceFollowRedirects = false
             connection.useCaches = false
             if (bearer != null) connection.setRequestProperty("Authorization", "Bearer $bearer")
@@ -83,16 +110,22 @@ internal open class HazardService(val BASE: String, private val authenticated: B
         }
     }
 
-    suspend fun health(): String {
+    suspend fun health(): String = probe().node
+
+    suspend fun probe(): Health {
         val response = call("/health")
         check(response.getString("status") == "ok" && supported(response.getString("model")))
-        return response.getString("node").also { check(!authenticated || it == "cloud") }
+        val role = (destination ?: Tier.Edge).name.lowercase()
+        check(response.getString("role") == role)
+        return Health(response.getString("node"), response.getInt("queue_length"),
+            response.getInt("queue_capacity"))
     }
 
     suspend fun infer(photo: ReviewedPhoto): Prediction {
         val start = SystemClock.elapsedRealtime()
         val r = call("/v1/infer", photo)
-        check(supported(r.getString("model")) && (!authenticated || r.getString("node") == "cloud"))
+        check(supported(r.getString("model")))
+        if (destination == Tier.Cloud) check(r.getString("node") == "cloud" && r.isNull("forwarded_by"))
         val boxes = r.optJSONArray("detections")
         val detections = List(boxes?.length() ?: 0) { i ->
             val item = requireNotNull(boxes).getJSONObject(i)

@@ -35,6 +35,13 @@ The phone should show 127.0.0.1:8080 after approving a test photo. The emulator 
 2. Restore connectivity. Under **Account**, check the cloud connection and sign in with a project account. Approve a test image, run it locally and use **Send to cloud for inference** on that same JPEG. Record both results and any fallback.
 3. Open **Map → Cloud**. Confirm that the signed-in query succeeds even when the Rome area is empty. Do not send test reports to the deployed database.
 
+## Offloading and CSV check
+
+1. Configure the trusted HTTPS edge and verify both health checks. Use a project test account. Leave the USB test fixture separate.
+2. Approve a non-sensitive labelled image. Choose its ground truth before inference. Keep one deadline and use the phone, project edge and cloud controls on the same photo. Repeat in a different order. Check actual node and forwarding.
+3. Try Auto with a short deadline and again in airplane mode. Record the chosen tier, fallback and time. Restore connectivity. A remote attempt can still finish on the phone.
+4. Save the CSV under Offloading. Check image IDs, repeat numbers and outcomes, then run the comparison in the README. Keep failed attempts for the reliability discussion.
+
 ## Map and AR check
 
 1. After sync, open **Map**, press **Refresh** and select the reported pothole. With a fresh test database it should appear roughly 40 m north of the simulated observer.

@@ -1,6 +1,8 @@
 package it.roadmapper
 
 import android.Manifest
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assume.assumeTrue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.rule.GrantPermissionRule
@@ -37,11 +39,24 @@ class LiveMotionTest {
         Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
+    @Test fun freshLocationWhileLive() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("freshLocation") == "true")
+        ui.onNodeWithText("Motion").performClick()
+        ui.onNodeWithText("Live sensor").performScrollTo().performClick()
+        ui.waitUntil(30000) {
+            ui.onAllNodesWithText("GPS ready", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        ui.onNodeWithText("Stop session").performScrollTo().performClick()
+        ui.onNodeWithText("GPS inactive").assertExists()
+    }
+
     @Test fun liveSensorStops() {
         ui.onNodeWithText("Motion").performClick()
         ui.onNodeWithText("Live sensor").performScrollTo().performClick()
         ui.waitUntil(5000) {
-            ui.onAllNodesWithText("GPS ready", substring = true).fetchSemanticsNodes().isNotEmpty() || ui.onAllNodesWithText("Waiting for GPS").fetchSemanticsNodes().isNotEmpty()
+            listOf("GPS ready", "Waiting for GPS", "Location too old", "Need accuracy", "Location timestamp").any {
+                ui.onAllNodesWithText(it, substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
         }
         ui.onNodeWithText("LIVE").assertExists()
         ui.onNodeWithText("Stop session").performScrollTo().performClick()

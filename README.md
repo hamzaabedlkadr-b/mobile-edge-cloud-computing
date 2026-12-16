@@ -29,6 +29,8 @@ The APK is at `app/mobile/build/outputs/apk/debug/mobile-debug.apk` relative to 
 
 Select **Replay bump** to see a synthetic impact at 41.89020, 12.49220 after 1.8 seconds. Replay does not request GPS. **Live sensor** requests foreground location on demand. Declining precise access leaves motion detection available without coordinates. The display retains only the latest candidate and count for the session. Motion alone never sends reports.
 
+Live location uses Android GPS, the network provider and the platform fused provider where available (Android 12+). The phone holds up to 16 readings in session memory to handle callbacks arriving out of order. For each bump it picks the newest eligible reading at the sensor timestamp, breaking ties by accuracy. Motion shows the source, age and accuracy while running, and retains the reason the last bump lacked a position. Stop the session or leave Motion to release listeners. Nearby alerts use the same quality checks.
+
 A candidate gets a UUID and a Unix timestamp in milliseconds. Sensor and GPS timestamps use the same elapsed clock. A fix must precede or coincide with detection, be at most three seconds old and have reported accuracy within 15 m. These are provisional filters. A late fix never changes an earlier candidate. The acceleration is the trigger magnitude, not a measured peak over the full event.
 
 For the UI tests use an Android 15 emulator with a linear acceleration sensor. Run `./gradlew :mobile:connectedDebugAndroidTest` on a dedicated test device. The live test grants foreground location to the test app.

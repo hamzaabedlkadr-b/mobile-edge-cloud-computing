@@ -33,7 +33,7 @@ data class Scenario(
 }
 
 data class Trace(val samples: List<Float> = emptyList(), val count: Int = 0, val source: String = "Idle",
-    val gps: String = "GPS inactive", val last: Candidate? = null)
+    val gps: String = "GPS inactive", val last: Candidate? = null, val lastGpsIssue: String? = null)
 
 private fun SensorManager.motion(sensor: Sensor) = callbackFlow {
     val listener = object : SensorEventListener {
@@ -80,22 +80,28 @@ class RoadModel(app: Application) : AndroidViewModel(app) {
         traceState.value = Trace(source = if (replay) "Replay" else "Live")
         job = viewModelScope.launch {
             val trip = Trip(replay)
-            var gps = if (replay) Gps("Simulated GPS", replayFix) else Gps("Waiting for GPS")
+            var gps = Gps()
             val updates = if (replay) null else launch {
-                appContext.gpsUpdates().collect { gps = it }
+                launch { appContext.gpsUpdates().collect { gps = it } }
+                while (true) {
+                    val status = gps.describe(SystemClock.elapsedRealtime())
+                    traceState.update { it.copy(gps = status) }
+                    delay(500)
+                }
             }
             val start = System.currentTimeMillis() - if (replay) 0L else SystemClock.elapsedRealtime()
             stream.collect { (ms, value) ->
-                val candidate = trip.sample(ms, start + ms, value, gps.fix)
-                val location = when {
-                    gps.fix == null || replay -> gps.status
-                    gps.fix?.usableAt(ms) == true -> "GPS ready · ±${gps.fix?.accuracyM?.toInt()} m"
-                    else -> "Waiting for a fresh GPS fix within 15 m"
-                }
+                val fix = if (replay) replayFix else gps.fixAt(ms)
+                val candidate = trip.sample(ms, start + ms, value, fix)
                 traceState.update {
                     it.copy(samples = (it.samples + value).takeLast(80),
                         count = it.count + if (candidate == null) 0 else 1,
-                        gps = location, last = candidate ?: it.last)
+                        gps = if (replay) "Simulated GPS" else it.gps, last = candidate ?: it.last,
+                        lastGpsIssue = when {
+                            candidate == null -> it.lastGpsIssue
+                            replay || candidate.position != null -> null
+                            else -> gps.describe(ms)
+                        })
                 }
             }
             updates?.cancel()

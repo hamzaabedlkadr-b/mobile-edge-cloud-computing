@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
@@ -69,10 +70,9 @@ internal fun AlertSettings() {
     }
     LaunchedEffect(locating) {
         if (locating) {
-            val result = withTimeoutOrNull(20000) {
-                app.gpsUpdates().firstOrNull { it.fix?.usableAt(SystemClock.elapsedRealtime()) == true }
+            val fix = withTimeoutOrNull(20000) {
+                app.gpsUpdates().mapNotNull { it.fixAt(SystemClock.elapsedRealtime()) }.firstOrNull()
             }
-            val fix = result?.fix
             if (fix != null) app.setArea(alertTopics(fix.lat, fix.lon), "Selected GPS area")
             else message = "No fresh GPS fix. Try outside with location enabled."
             locating = false

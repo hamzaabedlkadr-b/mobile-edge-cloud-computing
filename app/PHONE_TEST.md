@@ -21,7 +21,7 @@ The phone should show 127.0.0.1:8080 after approving a test photo. The emulator 
 
 | Check | Expected observation |
 |---|---|
-| Motion → Live sensor | Decline precise location to test motion alone. Then grant it and check GPS outdoors. No live location is submitted. |
+| Motion → Live sensor | Decline precise location to test motion alone. Then grant it and enable Android Location. Outdoors, wait for GPS ready before moving the phone. Check the source, age and accuracy. Verify Last bump shows a position, or record the reason it was rejected. Motion does not submit location. |
 | Motion → Replay bump | One simulated candidate with coordinates after four seconds. |
 | Camera → Capture photo | Check orientation, blur on printed test text, tap an extra mask, then approve. |
 | Send photo for test inference | The local stub returns pothole with 90% confidence. Record inference and total time separately. |

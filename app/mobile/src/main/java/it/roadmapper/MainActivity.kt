@@ -185,7 +185,7 @@ private fun MotionScreen(model: RoadModel) = Page {
         val position = hit.position
         val label = if (hit.simulated) "Simulated bump" else "Last bump"
         Text(label, fontWeight = FontWeight.Bold)
-        Text(if (position == null) "No reliable location at detection" else
+        Text(if (position == null) trace.lastGpsIssue ?: "No reliable location at detection" else
             String.format(Locale.US, "%.5f, %.5f  ·  ±%.1f m", position.lat, position.lon, position.accuracyM))
     }
     Text("Start a fresh session", style = MaterialTheme.typography.titleMedium)

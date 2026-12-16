@@ -42,6 +42,12 @@ The phone should show 127.0.0.1:8080 after approving a test photo. The emulator 
 3. Try Auto with a short deadline and again in airplane mode. Record the chosen tier, fallback and time. Restore connectivity. A remote attempt can still finish on the phone.
 4. Save the CSV under Offloading. Check image IDs, repeat numbers and outcomes, then run the comparison in the README. Keep failed attempts for the reliability discussion.
 
+## Nearby search on a signed-in device
+
+1. Open Map, choose Cloud or the project edge, tap **Near me** and cancel. Check that the Rome viewpoint stays visible.
+2. Outdoors, confirm **Search once** if you agree to send the test position. Check for the location snapshot and accuracy, even if the area has no reports.
+3. Where an existing hazard is available, compare its bearing and distance on the map and AR. Switch to **Use Rome** to clear the snapshot. Keep the online street layer off unless you want to share the viewed area.
+
 ## Map and AR check
 
 1. After sync, open **Map**, press **Refresh** and select the reported pothole. With a fresh test database it should appear roughly 40 m north of the simulated observer.

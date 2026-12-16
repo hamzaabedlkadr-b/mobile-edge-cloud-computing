@@ -129,6 +129,21 @@ class OffloaderTest {
         }
     }
 
+    @Test fun nearbyUsesFreshLocationOnlyWithAuthenticatedService() {
+        runBlocking {
+            val cloud = service(Tier.Cloud)
+            val fix = Fix(45.1, 9.2, 5f, android.os.SystemClock.elapsedRealtime())
+            cloud.hazards(fix)
+            assertEquals("lat=45.1&lon=9.2&radius_m=1000", calls.single().url.query)
+            assertEquals("Bearer test-only", calls.single().getRequestProperty("Authorization"))
+            for (bad in listOf(fix.copy(elapsedMs = fix.elapsedMs - 3001), fix.copy(accuracyM = 16f))) {
+                assertTrue(runCatching { cloud.hazards(bad) }.exceptionOrNull() is IllegalArgumentException)
+            }
+            assertTrue(runCatching { LocalEdge.hazards(fix) }.exceptionOrNull() is IllegalArgumentException)
+            assertEquals(1, calls.size)
+        }
+    }
+
     @Test fun rejectsUnsafeOrigins() {
         for (origin in listOf("http://edge.invalid", "https://user@edge.invalid", "https://edge.invalid/path")) {
             assertThrows(IllegalArgumentException::class.java) { HazardService(origin, Tier.Edge) }

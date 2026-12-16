@@ -34,7 +34,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.*
 
 @Composable
-internal fun HazardCamera(hazard: Hazard) {
+internal fun HazardCamera(hazard: Hazard, observer: Fix) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val screen = LocalView.current

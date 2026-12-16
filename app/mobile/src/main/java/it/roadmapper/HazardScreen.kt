@@ -1,5 +1,10 @@
 package it.roadmapper
 
+import android.Manifest
+import android.app.Application
+import android.os.SystemClock
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Point
@@ -16,6 +21,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.withTimeoutOrNull
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
@@ -26,7 +34,7 @@ import java.io.File
 import kotlin.math.*
 
 // Stand south of the replay event so the camera has a nonzero viewing direction.
-internal val observer = replayFix.copy(lat = replayFix.lat - .00036)
+private val romeObserver = replayFix.copy(lat = replayFix.lat - .00036)
 private val examples = listOf(
     Hazard("a", replayFix.lat, replayFix.lon, "pothole", "confirmed", 2, .92),
     Hazard("b", 41.89058, 12.49135, "longitudinal_crack", "pending", 1, .84),
@@ -36,8 +44,13 @@ private val examples = listOf(
 private val Hazard.point get() = GeoPoint(lat, lon)
 internal val Hazard.tint get() = if (status == "confirmed") 0xffc33e26.toInt() else 0xffa56500.toInt()
 
+private enum class Search { Rome, Nearby, Idle }
+
 @Composable
-internal fun HazardScreen() {
+internal fun HazardScreen(
+    cloudQuery: suspend (Fix?) -> List<Hazard> = Cloud::hazards,
+    signedIn: () -> Boolean = { currentAccount() != null }
+) {
     var source by remember { mutableStateOf(if (edgeAvailable) "Local edge" else "Sample hazards") }
     var refresh by remember { mutableIntStateOf(0) }
     var hazards by remember { mutableStateOf(emptyList<Hazard>()) }
@@ -46,15 +59,69 @@ internal fun HazardScreen() {
     var ar by remember { mutableStateOf(false) }
     var streets by remember { mutableStateOf(false) }
 
-    LaunchedEffect(source, refresh) {
+    val app = LocalContext.current.applicationContext as Application
+    val remote: (suspend (Fix?) -> List<Hazard>)? = when (source) {
+        "Cloud" -> cloudQuery
+        "Project edge" -> requireNotNull(projectEdge)::hazards
+        else -> null
+    }
+    var location by remember(source) { mutableStateOf<Fix?>(null) }
+    val observer = location ?: romeObserver
+    var search by remember(source) { mutableStateOf(Search.Rome) }
+    val locating = search == Search.Nearby
+    var confirm by remember(source) { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (app.hasGpsPermission()) search = Search.Nearby
+        else note = "Precise location is required for Near me. View unchanged."
+    }
+    if (confirm && remote != null) {
+        AlertDialog(onDismissRequest = { confirm = false },
+            title = { Text("Search near me?") },
+            text = { Text("Send one fresh location to $source to find hazards within 1 km. Street tiles stay off unless you enable them.") },
+            confirmButton = { TextButton(onClick = {
+                confirm = false
+                if (!signedIn()) note = "Sign in under Account to load remote hazards."
+                else if (app.hasGpsPermission()) search = Search.Nearby
+                else permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION,
+                    Manifest.permission.ACCESS_FINE_LOCATION))
+            }) { Text("Search once") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
+    }
+    LifecycleResumeEffect(source) {
+        onPauseOrDispose {
+            if (search == Search.Nearby) {
+                search = Search.Idle
+                note = "Location search stopped."
+            }
+        }
+    }
+
+    LaunchedEffect(source, refresh, search) {
+        if (search == Search.Idle) return@LaunchedEffect
+        val fix = if (locating) {
+            note = "Waiting for a fresh location…"
+            withTimeoutOrNull(30000) {
+                app.gpsUpdates().mapNotNull { it.fixAt(SystemClock.elapsedRealtime()) }.firstOrNull()
+            } ?: run {
+                note = "No fresh location within 15 m. Try outdoors."
+                search = Search.Idle
+                return@LaunchedEffect
+            }
+        } else null
         note = "Loading hazards…"
         try {
-            hazards = when (source) {
-                "Cloud" -> Cloud.hazards()
-                "Project edge" -> requireNotNull(projectEdge).hazards()
-                "Local edge" -> fetchHazards()
+            val results = when {
+                remote != null -> remote(fix)
+                source == "Local edge" -> fetchHazards()
                 else -> examples
-            }.sortedBy { it.relativeTo(observer).distance }
+            }
+            if (fix != null) {
+                streets = false
+                ar = false
+            }
+            location = fix
+            hazards = results.sortedBy { it.relativeTo(fix ?: romeObserver).distance }
+            if (hazards.isEmpty()) ar = false
             selected = hazards.find { it.id == selected?.id } ?: hazards.firstOrNull()
             note = if (hazards.isEmpty()) "No nearby reports. Try samples."
                 else "${hazards.size} hazards · ${hazards.count { it.status == "confirmed" }} confirmed"
@@ -65,17 +132,20 @@ internal fun HazardScreen() {
         } catch (_: Exception) {
             note = if (hazards.isEmpty()) "$source unavailable. Retry or use samples."
                 else "$source unavailable. Showing previous results."
+        } finally {
+            if (locating && search == Search.Nearby) search = Search.Idle
         }
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(source, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            if (source != "Sample hazards") TextButton(onClick = { refresh++ }) { Text("Refresh") }
+            if (source != "Sample hazards" && location == null && !locating) TextButton(onClick = { search = Search.Rome; refresh++ }) { Text("Refresh") }
             fun switchTo(next: String) {
                 hazards = emptyList()
                 selected = null
                 ar = false
+                streets = false
                 source = next
             }
             if (source != "Project edge" && projectEdge != null)
@@ -87,7 +157,25 @@ internal fun HazardScreen() {
                 TextButton(onClick = { switchTo("Sample hazards") }) { Text("Samples") }
         }
         Text(note, style = MaterialTheme.typography.bodyMedium)
-        Text("Rome · simulated viewpoint · 40 m south of replay", style = MaterialTheme.typography.bodySmall)
+        if (remote != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { confirm = true }, enabled = !locating) { Text("Near me") }
+                if (location != null || locating) {
+                    TextButton(onClick = {
+                        location = null
+                        search = Search.Rome
+                        streets = false
+                        hazards = emptyList()
+                        selected = null
+                        ar = false
+                        refresh++
+                    }) { Text("Use Rome") }
+                }
+            }
+        }
+        Text(if (location == null) "Rome · simulated viewpoint · 40 m south of replay"
+            else "Location snapshot · ±${observer.accuracyM} m · 1 km radius",
+            style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) {
             FilterChip(selected = ar, onClick = { ar = !ar }, enabled = selected != null,
                 label = { Text(if (ar) "Back to map" else "AR view") })
@@ -98,8 +186,8 @@ internal fun HazardScreen() {
             }
         }
         Box(Modifier.fillMaxWidth().weight(1.45f)) {
-            if (ar) selected?.let { HazardCamera(it) }
-            else HazardMap(hazards, selected, streets) { selected = it }
+            if (ar) selected?.let { HazardCamera(it, observer) }
+            else key(observer) { HazardMap(observer, hazards, selected, streets) { selected = it } }
         }
         if (!ar) Text(if (streets) "© OpenStreetMap contributors · openstreetmap.org/copyright"
             else "North up · Blue = viewpoint · Pinch to zoom", style = MaterialTheme.typography.labelSmall)
@@ -124,7 +212,7 @@ internal fun HazardScreen() {
 }
 
 @Composable
-private fun HazardMap(data: List<Hazard>, selected: Hazard?, streets: Boolean, choose: (Hazard) -> Unit) {
+private fun HazardMap(observer: Fix, data: List<Hazard>, selected: Hazard?, streets: Boolean, choose: (Hazard) -> Unit) {
     val context = LocalContext.current
     val current by rememberUpdatedState(choose)
     val map = remember {

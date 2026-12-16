@@ -163,8 +163,12 @@ internal open class HazardService(
 
     suspend fun nearby() = hazards().associate { it.id to it.status }
 
-    suspend fun hazards(): List<Hazard> {
-        val list = call("/v1/hazards?lat=${replayFix.lat}&lon=${replayFix.lon}&radius_m=1000")
+    suspend fun hazards(location: Fix? = null): List<Hazard> {
+        if (location != null) {
+            require(authenticated && location.usableAt(SystemClock.elapsedRealtime()))
+        }
+        val center = location ?: replayFix
+        val list = call("/v1/hazards?lat=${center.lat}&lon=${center.lon}&radius_m=1000")
             .getJSONArray("hazards")
         return List(list.length()) { i ->
             val h = list.getJSONObject(i)
